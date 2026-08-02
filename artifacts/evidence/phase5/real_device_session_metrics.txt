@@ -1,0 +1,27 @@
+Device: CPH2409 (physical Android 14, serial bdb25af8)
+Level: 12
+
+Strategic session
+- Result: won
+- Placements: 19
+- Objective: completed
+
+Deliberately poor session (same level and generation seed)
+- Result: failed
+- Failure reason: boardLocked
+- Placements: 29
+- Objective at failure: 80/96 clear layers; chain target completed
+- Tray batches: 10
+- Tray remaining: 1
+- Board occupancy: 14/14 (100%)
+- Immediate merges: 12/29 (41.4%)
+- Rescue stacks generated: 17/30 (56.7% during sustained emergency pressure)
+
+Persisted real-session record verified from the app's SharedPreferences
+- trayBatches: 10
+- maximumBoardOccupancy: 14
+- immediateMergePlacements: 12
+- rescueStacksGenerated: 17
+- totalStacksGenerated: 30
+- failureReason: boardLocked
+- objectiveCompletion: 0.9166666666666667

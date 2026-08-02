@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "tutorialLevelCount": 5,
+  "newContentMinimumGap": 12,
+  "newContentMaximumGap": 15,
+  "obstacleMaximumGap": 8,
+  "easyLevelMaximumGap": 5,
+  "rewardMaximumGap": 7,
+  "bossInterval": 25,
+  "failureConfidenceThreshold": 4,
+  "hardWinsBeforeBreather": 2,
+  "dropOffRiskThreshold": 0.72,
+  "fatigueWindow": 12,
+  "maximumCombinationRepeats": 2,
+  "surpriseChance": 0.12,
+  "sessionCoverageReviewMinutes": 12,
+  "rhythm": [
+    {"purpose": "teach", "difficulty": "easy"},
+    {"purpose": "practice", "difficulty": "easy"},
+    {"purpose": "practice", "difficulty": "easy"},
+    {"purpose": "challenge", "difficulty": "medium"},
+    {"purpose": "introduce", "difficulty": "easy"},
+    {"purpose": "practice", "difficulty": "medium"},
+    {"purpose": "reward", "difficulty": "easy"},
+    {"purpose": "challenge", "difficulty": "hard"},
+    {"purpose": "relax", "difficulty": "easy"},
+    {"purpose": "master", "difficulty": "hard"},
+    {"purpose": "celebrate", "difficulty": "easy"},
+    {"purpose": "combine", "difficulty": "medium"}
+  ],
+  "difficultyTuning": {
+    "confidence": {
+      "targetCompletionRate": 0.92,
+      "favorableSpawnBias": 0.12,
+      "moveBuffer": 2,
+      "congestionMultiplier": 0.78,
+      "validationSafetyMultiplier": 1.20
+    },
+    "easy": {
+      "targetCompletionRate": 0.86,
+      "favorableSpawnBias": 0.06,
+      "moveBuffer": 1,
+      "congestionMultiplier": 0.88,
+      "validationSafetyMultiplier": 1.12
+    },
+    "medium": {
+      "targetCompletionRate": 0.72,
+      "favorableSpawnBias": 0.02,
+      "moveBuffer": 0,
+      "congestionMultiplier": 1.0,
+      "validationSafetyMultiplier": 1.05
+    },
+    "hard": {
+      "targetCompletionRate": 0.58,
+      "favorableSpawnBias": 0.0,
+      "moveBuffer": 0,
+      "congestionMultiplier": 1.08,
+      "validationSafetyMultiplier": 1.0
+    },
+    "boss": {
+      "targetCompletionRate": 0.64,
+      "favorableSpawnBias": 0.01,
+      "moveBuffer": 0,
+      "congestionMultiplier": 1.05,
+      "validationSafetyMultiplier": 1.06
+    }
+  }
+}

@@ -1,0 +1,299 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/theme/bloom_theme.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../progression/application/progress_controller.dart';
+import '../application/settings_controller.dart';
+
+Future<void> showSettingsSheet(BuildContext context) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const SettingsSheet(),
+    );
+
+class SettingsSheet extends ConsumerWidget {
+  const SettingsSheet({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final settings = ref.watch(settingsProvider);
+    final controller = ref.read(settingsProvider.notifier);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: BloomColors.cream,
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(color: Colors.white, width: 3),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x330F3152),
+                blurRadius: 30,
+                offset: Offset(0, 12),
+              ),
+            ],
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .86,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 18, 22, 26),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.settings,
+                          maxLines: 2,
+                          overflow: TextOverflow.fade,
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: l10n.closeSettings,
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  _Toggle(
+                    icon: Icons.music_note_rounded,
+                    label: l10n.music,
+                    value: settings.musicEnabled,
+                    onChanged: controller.setMusic,
+                  ),
+                  _Toggle(
+                    icon: Icons.volume_up_rounded,
+                    label: l10n.soundEffects,
+                    value: settings.sfxEnabled,
+                    onChanged: controller.setSfx,
+                  ),
+                  _Toggle(
+                    icon: Icons.vibration_rounded,
+                    label: l10n.vibration,
+                    value: settings.vibrationEnabled,
+                    onChanged: controller.setVibration,
+                  ),
+                  _Toggle(
+                    icon: Icons.motion_photos_off_rounded,
+                    label: l10n.reducedMotion,
+                    value: settings.reducedMotion,
+                    onChanged: controller.setReducedMotion,
+                  ),
+                  _Toggle(
+                    icon: Icons.contrast_rounded,
+                    label: l10n.highContrast,
+                    value: settings.highContrast,
+                    onChanged: controller.setHighContrast,
+                  ),
+                  _LanguageTile(
+                    label: l10n.language,
+                    value: BloomLocales.nativeName(
+                      settings.localeTag,
+                      l10n.systemLanguage,
+                    ),
+                    onTap: () => _showLanguagePicker(
+                      context,
+                      currentTag: settings.localeTag,
+                      onSelected: controller.setLocaleTag,
+                    ),
+                  ),
+                  if (kDebugMode) ...[
+                    const Divider(height: 28),
+                    ListTile(
+                      minTileHeight: 56,
+                      contentPadding: EdgeInsets.zero,
+                      onTap: () async {
+                        await ref.read(progressProvider.notifier).reset();
+                        if (context.mounted) Navigator.pop(context);
+                      },
+                      leading: const Icon(Icons.restart_alt_rounded),
+                      title: Text(
+                        l10n.developerResetProgress,
+                        maxLines: 2,
+                        overflow: TextOverflow.fade,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _showLanguagePicker(
+  BuildContext context, {
+  required String currentTag,
+  required ValueChanged<String> onSelected,
+}) async {
+  final selected = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (context) {
+      final l10n = context.l10n;
+      final entries = <(String, String)>[
+        (BloomLocales.systemTag, l10n.systemLanguage),
+        for (final option in BloomLocales.options)
+          (option.tag, option.nativeName),
+      ];
+      return FractionallySizedBox(
+        heightFactor: .86,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: BloomColors.cream,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+          ),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 18, 10, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.chooseLanguage,
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: l10n.closeSettings,
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                  itemCount: entries.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 4),
+                  itemBuilder: (context, index) {
+                    final (tag, name) = entries[index];
+                    final selected = tag == currentTag;
+                    return Semantics(
+                      selected: selected,
+                      button: true,
+                      child: ListTile(
+                        minTileHeight: 54,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        tileColor: selected
+                            ? BloomColors.mint.withValues(alpha: .24)
+                            : Colors.white.withValues(alpha: .62),
+                        leading: Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.language_rounded,
+                          color: selected
+                              ? BloomColors.deepMint
+                              : BloomColors.ink,
+                        ),
+                        title: Text(
+                          name,
+                          textDirection: tag == 'ar'
+                              ? TextDirection.rtl
+                              : TextDirection.ltr,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                        onTap: () => Navigator.pop(context, tag),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+  if (selected != null) onSelected(selected);
+}
+
+class _LanguageTile extends StatelessWidget {
+  const _LanguageTile({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: '$label, $value',
+    child: Container(
+      margin: const EdgeInsets.only(top: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: ListTile(
+        minTileHeight: 64,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        leading: const Icon(
+          Icons.language_rounded,
+          color: BloomColors.deepMint,
+        ),
+        title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
+        subtitle: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: onTap,
+      ),
+    ),
+  );
+}
+
+class _Toggle extends StatelessWidget {
+  const _Toggle({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+  final IconData icon;
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    toggled: value,
+    child: Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        secondary: Icon(icon, color: BloomColors.deepMint),
+        title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
+        value: value,
+        activeTrackColor: BloomColors.mint,
+        onChanged: onChanged,
+      ),
+    ),
+  );
+}

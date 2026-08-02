@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "content": [
+    {"id":"mixed_stacks","kind":"mechanic","availableFromLevel":1,"tutorialEligible":true,"introductionPriority":1,"tags":["core","sorting"]},
+    {"id":"top_segment_transfer","kind":"mechanic","availableFromLevel":2,"tutorialEligible":true,"introductionPriority":2,"prerequisiteIds":["mixed_stacks"],"tags":["core","sorting"]},
+    {"id":"chain_bloom","kind":"mechanic","availableFromLevel":3,"tutorialEligible":true,"introductionPriority":3,"prerequisiteIds":["top_segment_transfer"],"tags":["core","chain"]},
+    {"id":"rescue_stack","kind":"mechanic","availableFromLevel":4,"tutorialEligible":true,"introductionPriority":4,"prerequisiteIds":["mixed_stacks"],"tags":["recovery"]},
+    {"id":"clear_layers","kind":"objective","availableFromLevel":1,"tutorialEligible":true,"introductionPriority":10,"tags":["core"]},
+    {"id":"complete_chains","kind":"objective","availableFromLevel":2,"tutorialEligible":true,"introductionPriority":11,"prerequisiteIds":["chain_bloom"],"tags":["chain"]},
+    {"id":"clear_color","kind":"objective","availableFromLevel":3,"tutorialEligible":true,"introductionPriority":12,"tags":["color"]},
+    {"id":"garden_stone","kind":"obstacle","availableFromLevel":4,"tutorialEligible":true,"introductionPriority":20,"tags":["space"]},
+    {"id":"pollen_burst","kind":"specialTile","availableFromLevel":8,"introductionPriority":30,"prerequisiteIds":["chain_bloom"],"tags":["combo","nature"]},
+    {"id":"seed_pod","kind":"specialTile","availableFromLevel":12,"introductionPriority":31,"prerequisiteIds":["mixed_stacks"],"tags":["nature","reward"]},
+    {"id":"vine_knot","kind":"obstacle","availableFromLevel":16,"introductionPriority":32,"prerequisiteIds":["garden_stone"],"tags":["space","nature"]},
+    {"id":"butterfly_collection","kind":"objective","availableFromLevel":20,"introductionPriority":33,"prerequisiteIds":["clear_layers"],"tags":["collection","nature"]},
+    {"id":"golden_flower","kind":"specialTile","availableFromLevel":24,"introductionPriority":34,"prerequisiteIds":["seed_pod"],"tags":["reward","rare"]},
+    {"id":"meadow_gate","kind":"obstacle","availableFromLevel":26,"introductionPriority":35,"prerequisiteIds":["vine_knot"],"tags":["world","space"]}
+  ],
+  "surprises": [
+    {"id":"butterfly_festival","availableFromLevel":8,"minimumCooldown":8,"weight":1.0,"tags":["reward","nature"]},
+    {"id":"golden_bloom","availableFromLevel":10,"minimumCooldown":10,"weight":0.8,"tags":["reward","rare"]}
+  ]
+}

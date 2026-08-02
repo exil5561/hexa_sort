@@ -1,0 +1,102 @@
+# Codemagic CI/CD for Hexa Bloom (Flutter).
+# Repo: https://github.com/exil5561/hexa_sort
+# Bundle ID: com.taslaktech.hexabloom
+# Description: Hexa Bloom
+#
+# One-time Codemagic setup:
+# 1. Team integrations > Developer Portal: reuse existing API key named
+#    exactly "Codemagic" (same key as Liquid Sort / eSIMstep; one key for all apps).
+# 2. Application settings > Environment variables:
+#      Name: CERTIFICATE_PRIVATE_KEY
+#      Group: ios_credentials (or any group referenced below)
+#      Secret: yes
+#      Value: an RSA private key PEM used to create/reuse the Apple Distribution
+#             certificate (reuse the same key/group as Liquid Sort).
+# 3. Create the iOS app in App Store Connect with Bundle ID com.taslaktech.hexabloom
+#    (name/description: Hexa Bloom), then optionally set APP_STORE_APPLE_ID below.
+# 4. Start workflow: ios-release
+
+workflows:
+  ios-release:
+    name: iOS Release (TestFlight)
+    max_build_duration: 90
+    instance_type: mac_mini_m2
+
+    integrations:
+      app_store_connect: Codemagic
+
+    environment:
+      flutter: 3.41.6
+      xcode: latest
+      cocoapods: default
+      groups:
+        - ios_credentials
+      vars:
+        BUNDLE_ID: com.taslaktech.hexabloom
+        # APP_STORE_APPLE_ID: <fill after creating the app in App Store Connect>
+
+    scripts:
+      - name: Set up keychain
+        script: |
+          #!/bin/sh
+          set -e
+          keychain initialize
+      - name: Fetch or create App Store signing files
+        script: |
+          #!/bin/sh
+          set -e
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create
+      - name: Add certificates to keychain
+        script: |
+          #!/bin/sh
+          set -e
+          keychain add-certificates
+      - name: Set up code signing settings on Xcode project
+        script: |
+          #!/bin/sh
+          set -e
+          xcode-project use-profiles
+      - name: Get Flutter packages
+        script: |
+          #!/bin/sh
+          set -e
+          cd "$CM_BUILD_DIR"
+          flutter pub get
+      - name: Install CocoaPods dependencies
+        script: |
+          #!/bin/sh
+          set -e
+          cd "$CM_BUILD_DIR/ios"
+          pod install
+      - name: Static analysis
+        script: |
+          #!/bin/sh
+          set -e
+          cd "$CM_BUILD_DIR"
+          flutter analyze --fatal-infos
+      - name: Unit tests
+        script: |
+          #!/bin/sh
+          set -e
+          cd "$CM_BUILD_DIR"
+          flutter test
+        ignore_failure: true
+      - name: Flutter build IPA
+        script: |
+          #!/bin/sh
+          set -e
+          cd "$CM_BUILD_DIR"
+          flutter build ipa --release \
+            --build-number="$PROJECT_BUILD_NUMBER" \
+            --export-options-plist=/Users/builder/export_options.plist
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

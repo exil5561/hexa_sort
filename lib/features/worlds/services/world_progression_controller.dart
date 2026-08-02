@@ -1,0 +1,21 @@
+import '../domain/world_definition.dart';
+
+class WorldProgressionController {
+  const WorldProgressionController(this.worlds);
+
+  final List<WorldDefinition> worlds;
+
+  WorldDefinition worldForLevel(int level) {
+    for (final world in worlds) {
+      if (world.containsLevel(level)) return world;
+    }
+    if (worlds.isEmpty) throw StateError('At least one world is required.');
+    if (level < worlds.first.firstLevel) return worlds.first;
+    return worlds.last;
+  }
+
+  Set<String> unlockedWorldIds(int highestUnlockedLevel) => {
+    for (final world in worlds)
+      if (highestUnlockedLevel >= world.firstLevel) world.id,
+  };
+}

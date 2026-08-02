@@ -1,0 +1,229 @@
+[
+  {
+    "number": 1,
+    "name": "First Bloom",
+    "seed": 101,
+    "theme": "skyGarden",
+    "boardShape": "openFlower",
+    "difficulty": 1,
+    "clearThreshold": 10,
+    "minimumExpectedPlacements": 6,
+    "maximumExpectedPlacements": 20,
+    "colors": ["coral", "aqua"],
+    "active": [[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1],[2,-1],[1,1],[-1,2]],
+    "blocked": [[2,-1]],
+    "objectives": [
+      {"id":"all-blooms","type":"clearLayers","target":40},
+      {"id":"first-three-blooms","type":"createBlooms","target":4}
+    ],
+    "trayPolicy": {
+      "traySize": 3,
+      "authoredStackLimit": 3,
+      "minimumLayers": 4,
+      "maximumLayers": 6,
+      "maximumColors": 2,
+      "refillAfterResolution": true,
+      "allowRescue": true,
+      "roleCycle": ["complementary","rescue","setup"]
+    },
+    "tray": [
+      {"role":"singleColor","layers":["coral","coral","coral","coral","coral"]},
+      {"role":"complementary","layers":["coral","coral","coral","coral","coral"]},
+      {"role":"singleColor","layers":["aqua","aqua","aqua","aqua","aqua"]},
+      {"role":"complementary","layers":["aqua","aqua","aqua","aqua","aqua"]},
+      {"role":"singleColor","layers":["coral","coral","coral","coral","coral"]},
+      {"role":"rescue","layers":["coral","coral","coral","coral","coral"]}
+    ],
+    "tutorial": [
+      "Drag one complete bloom stack onto an empty flower bed.",
+      "Place matching top colors next to each other.",
+      "Ten matching layers create a bloom."
+    ]
+  },
+  {
+    "number": 2,
+    "name": "Colors Underneath",
+    "seed": 202,
+    "theme": "skyGarden",
+    "boardShape": "wideFlower",
+    "difficulty": 2,
+    "clearThreshold": 10,
+    "minimumExpectedPlacements": 8,
+    "maximumExpectedPlacements": 28,
+    "colors": ["coral", "aqua"],
+    "active": [[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1],[2,0],[1,1],[0,2],[-1,2],[-2,2],[-2,1]],
+    "blocked": [[-2,2]],
+    "objectives": [
+      {"id":"layer-goal","type":"clearLayers","target":80},
+      {"id":"chain-goal","type":"completeChains","target":3},
+      {"id":"bloom-goal","type":"createBlooms","target":8}
+    ],
+    "trayPolicy": {
+      "traySize": 3,
+      "authoredStackLimit": 6,
+      "minimumLayers": 6,
+      "maximumLayers": 8,
+      "maximumColors": 2,
+      "refillAfterResolution": true,
+      "allowRescue": false,
+      "roleCycle": ["complementary","setup","rescue"]
+    },
+    "tray": [
+      {"role":"setup","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"complementary","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"rescue","layers":["coral","coral","coral","coral","aqua","aqua","aqua","aqua"]},
+      {"role":"setup","layers":["aqua","aqua","aqua","coral","coral","coral"]},
+      {"role":"complementary","layers":["aqua","aqua","aqua","coral","coral","coral"]},
+      {"role":"rescue","layers":["aqua","aqua","aqua","aqua","coral","coral","coral","coral"]},
+      {"role":"setup","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"complementary","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"rescue","layers":["coral","coral","coral","coral","aqua","aqua","aqua","aqua"]}
+    ],
+    "tutorial": [
+      "Only the matching top segment can flow.",
+      "A clear reveals the color underneath.",
+      "Arrange three stacks in a small triangle to grow a chain bloom."
+    ]
+  },
+  {
+    "number": 3,
+    "name": "Chain Bloom",
+    "seed": 303,
+    "theme": "skyGarden",
+    "boardShape": "chainRing",
+    "difficulty": 3,
+    "clearThreshold": 10,
+    "minimumExpectedPlacements": 10,
+    "maximumExpectedPlacements": 40,
+    "colors": ["coral", "aqua", "lavender"],
+    "active": [[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1],[2,-1],[2,-2],[1,-2],[-1,-1],[-2,0],[-2,1],[1,1],[0,2]],
+    "blocked": [[0,2],[-2,1]],
+    "objectives": [
+      {"id":"layer-goal","type":"clearLayers","target":100},
+      {"id":"chain-goal","type":"completeChains","target":4},
+      {"id":"aqua-goal","type":"clearColor","color":"aqua","target":20}
+    ],
+    "trayPolicy": {
+      "traySize": 3,
+      "authoredStackLimit": 6,
+      "minimumLayers": 6,
+      "maximumLayers": 9,
+      "maximumColors": 2,
+      "refillAfterResolution": true,
+      "allowRescue": false,
+      "roleCycle": ["setup","complementary","risky","rescue"]
+    },
+    "tray": [
+      {"role":"setup","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"complementary","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"rescue","layers":["coral","coral","coral","coral","aqua","aqua","aqua","aqua"]},
+      {"role":"setup","layers":["aqua","aqua","aqua","lavender","lavender","lavender"]},
+      {"role":"complementary","layers":["aqua","aqua","aqua","lavender","lavender","lavender"]},
+      {"role":"rescue","layers":["aqua","aqua","aqua","aqua","lavender","lavender","lavender","lavender"]},
+      {"role":"setup","layers":["lavender","lavender","lavender","coral","coral","coral"]},
+      {"role":"complementary","layers":["lavender","lavender","lavender","coral","coral","coral"]},
+      {"role":"rescue","layers":["lavender","lavender","lavender","lavender","coral","coral","coral","coral"]},
+      {"role":"setup","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"complementary","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"rescue","layers":["coral","coral","coral","coral","aqua","aqua","aqua","aqua"]}
+    ],
+    "tutorial": ["One bloom can expose the color that starts the next bloom."]
+  },
+  {
+    "number": 4,
+    "name": "Plan Your Garden",
+    "seed": 404,
+    "theme": "skyGarden",
+    "boardShape": "tightGarden",
+    "difficulty": 4,
+    "clearThreshold": 10,
+    "minimumExpectedPlacements": 12,
+    "maximumExpectedPlacements": 36,
+    "colors": ["coral", "aqua", "lemon"],
+    "active": [[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1],[2,0],[1,1],[-1,2],[-2,1]],
+    "blocked": [[2,0],[-2,1]],
+    "objectives": [
+      {"id":"layer-goal","type":"clearLayers","target":100},
+      {"id":"chain-goal","type":"completeChains","target":5},
+      {"id":"bloom-goal","type":"createBlooms","target":10}
+    ],
+    "trayPolicy": {
+      "traySize": 3,
+      "authoredStackLimit": 6,
+      "minimumLayers": 6,
+      "maximumLayers": 9,
+      "maximumColors": 3,
+      "refillAfterResolution": true,
+      "allowRescue": true,
+      "roleCycle": ["risky","complementary","setup","rescue"]
+    },
+    "tray": [
+      {"role":"setup","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"complementary","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"rescue","layers":["coral","coral","coral","coral","aqua","aqua","aqua","aqua"]},
+      {"role":"risky","layers":["aqua","aqua","aqua","lemon","lemon","lemon"]},
+      {"role":"setup","layers":["aqua","aqua","aqua","lemon","lemon","lemon"]},
+      {"role":"rescue","layers":["aqua","aqua","aqua","aqua","lemon","lemon","lemon","lemon"]},
+      {"role":"risky","layers":["lemon","lemon","lemon","coral","coral","coral"]},
+      {"role":"complementary","layers":["lemon","lemon","lemon","coral","coral","coral"]},
+      {"role":"rescue","layers":["lemon","lemon","lemon","lemon","coral","coral","coral","coral"]},
+      {"role":"setup","layers":["coral","coral","coral","lemon","lemon","lemon"]},
+      {"role":"complementary","layers":["coral","coral","coral","lemon","lemon","lemon"]},
+      {"role":"rescue","layers":["coral","coral","coral","coral","lemon","lemon","lemon","lemon"]},
+      {"role":"risky","layers":["lemon","lemon","lemon","aqua","aqua","aqua"]},
+      {"role":"setup","layers":["lemon","lemon","lemon","aqua","aqua","aqua"]},
+      {"role":"rescue","layers":["lemon","lemon","lemon","lemon","aqua","aqua","aqua","aqua"]}
+    ],
+    "tutorial": ["Keep a triangle of open flower beds for future chains."]
+  },
+  {
+    "number": 5,
+    "name": "Bloom Master",
+    "seed": 505,
+    "theme": "skyGarden",
+    "boardShape": "masterGarden",
+    "difficulty": 5,
+    "clearThreshold": 10,
+    "minimumExpectedPlacements": 15,
+    "maximumExpectedPlacements": 60,
+    "colors": ["coral", "aqua", "lemon", "lavender"],
+    "active": [[0,0],[1,0],[2,0],[-1,0],[-2,0],[0,1],[1,1],[2,1],[-1,1],[-2,1],[0,-1],[1,-1],[2,-1],[-1,-1],[-2,-1],[0,2],[1,2],[-1,2],[0,-2]],
+    "blocked": [[-2,0],[2,1]],
+    "objectives": [
+      {"id":"layer-goal","type":"clearLayers","target":120},
+      {"id":"chain-goal","type":"completeChains","target":6},
+      {"id":"bloom-goal","type":"createBlooms","target":12}
+    ],
+    "trayPolicy": {
+      "traySize": 3,
+      "authoredStackLimit": 6,
+      "minimumLayers": 6,
+      "maximumLayers": 9,
+      "maximumColors": 3,
+      "refillAfterResolution": true,
+      "allowRescue": true,
+      "roleCycle": ["risky","setup","complementary","rescue"]
+    },
+    "tray": [
+      {"role":"setup","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"complementary","layers":["coral","coral","coral","aqua","aqua","aqua"]},
+      {"role":"rescue","layers":["coral","coral","coral","coral","aqua","aqua","aqua","aqua"]},
+      {"role":"risky","layers":["aqua","aqua","aqua","lemon","lemon","lemon"]},
+      {"role":"setup","layers":["aqua","aqua","aqua","lemon","lemon","lemon"]},
+      {"role":"rescue","layers":["aqua","aqua","aqua","aqua","lemon","lemon","lemon","lemon"]},
+      {"role":"risky","layers":["lemon","lemon","lemon","lavender","lavender","lavender"]},
+      {"role":"complementary","layers":["lemon","lemon","lemon","lavender","lavender","lavender"]},
+      {"role":"rescue","layers":["lemon","lemon","lemon","lemon","lavender","lavender","lavender","lavender"]},
+      {"role":"setup","layers":["lavender","lavender","lavender","coral","coral","coral"]},
+      {"role":"complementary","layers":["lavender","lavender","lavender","coral","coral","coral"]},
+      {"role":"rescue","layers":["lavender","lavender","lavender","lavender","coral","coral","coral","coral"]},
+      {"role":"risky","layers":["coral","coral","coral","lemon","lemon","lemon"]},
+      {"role":"setup","layers":["coral","coral","coral","lemon","lemon","lemon"]},
+      {"role":"rescue","layers":["coral","coral","coral","coral","lemon","lemon","lemon","lemon"]},
+      {"role":"setup","layers":["aqua","aqua","aqua","lavender","lavender","lavender"]},
+      {"role":"complementary","layers":["aqua","aqua","aqua","lavender","lavender","lavender"]},
+      {"role":"rescue","layers":["aqua","aqua","aqua","aqua","lavender","lavender","lavender","lavender"]}
+    ],
+    "tutorial": ["Read every layer, preserve space, and use rescue stacks deliberately."]
+  }
+]
