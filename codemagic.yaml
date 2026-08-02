@@ -8,10 +8,10 @@
 #    exactly "Codemagic" (same key as Liquid Sort / eSIMstep; one key for all apps).
 # 2. Application settings > Environment variables:
 #      Name: CERTIFICATE_PRIVATE_KEY
-#      Group: ios_credentials (or any group referenced below)
+#      Group: ios-release
 #      Secret: yes
 #      Value: an RSA private key PEM used to create/reuse the Apple Distribution
-#             certificate (reuse the same key/group as Liquid Sort).
+#             certificate.
 # 3. Create the iOS app in App Store Connect with Bundle ID com.taslaktech.hexabloom
 #    (name/description: Hexa Bloom), then optionally set APP_STORE_APPLE_ID below.
 # 4. Start workflow: ios-release
@@ -30,7 +30,7 @@ workflows:
       xcode: latest
       cocoapods: default
       groups:
-        - ios_credentials
+        - ios-release
       vars:
         BUNDLE_ID: com.taslaktech.hexabloom
         # APP_STORE_APPLE_ID: <fill after creating the app in App Store Connect>
