@@ -7,11 +7,11 @@
 # 1. Team integrations > Developer Portal: reuse existing API key named
 #    exactly "Codemagic" (same key as Liquid Sort / eSIMstep; one key for all apps).
 # 2. Application settings > Environment variables:
-#      Name: CERTIFICATE_PRIVATE_KEY
-#      Group: ios-release
+#      Name: CERTIFICATE_PRIVATE_KEY   (exact spelling)
+#      Group: code_signing             (exact spelling; must match below)
 #      Secret: yes
-#      Value: an RSA private key PEM used to create/reuse the Apple Distribution
-#             certificate.
+#      Value: full contents of liquid_sort/.secrets/cert_key.pem
+#      Then click Add and confirm it appears in the list.
 # 3. Create the iOS app in App Store Connect with Bundle ID com.taslaktech.hexabloom
 #    (name/description: Hexa Bloom), then optionally set APP_STORE_APPLE_ID below.
 # 4. Start workflow: ios-release
@@ -30,12 +30,37 @@ workflows:
       xcode: latest
       cocoapods: default
       groups:
-        - ios-release
+        - code_signing
       vars:
         BUNDLE_ID: com.taslaktech.hexabloom
         # APP_STORE_APPLE_ID: <fill after creating the app in App Store Connect>
 
     scripts:
+      - name: Verify certificate private key
+        script: |
+          #!/bin/sh
+          set -e
+          if [ -z "$CERTIFICATE_PRIVATE_KEY" ]; then
+            echo "CERTIFICATE_PRIVATE_KEY is empty."
+            echo "In Codemagic > Environment variables, add:"
+            echo "  name: CERTIFICATE_PRIVATE_KEY"
+            echo "  group: code_signing"
+            echo "  secret: yes"
+            echo "  value: full PEM from C:\\ht\\liquid_sort\\.secrets\\cert_key.pem"
+            echo "Then click Add and confirm it appears in the variables list."
+            exit 1
+          fi
+          KEY_LEN=${#CERTIFICATE_PRIVATE_KEY}
+          echo "CERTIFICATE_PRIVATE_KEY length: $KEY_LEN"
+          case "$CERTIFICATE_PRIVATE_KEY" in
+            *"BEGIN"*"PRIVATE KEY"*)
+              echo "CERTIFICATE_PRIVATE_KEY looks like a PEM private key."
+              ;;
+            *)
+              echo "CERTIFICATE_PRIVATE_KEY does not look like a PEM private key."
+              exit 1
+              ;;
+          esac
       - name: Set up keychain
         script: |
           #!/bin/sh
@@ -47,7 +72,8 @@ workflows:
           set -e
           app-store-connect fetch-signing-files "$BUNDLE_ID" \
             --type IOS_APP_STORE \
-            --create
+            --create \
+            --certificate-key="@env:CERTIFICATE_PRIVATE_KEY"
       - name: Add certificates to keychain
         script: |
           #!/bin/sh

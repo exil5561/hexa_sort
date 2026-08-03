@@ -26,7 +26,7 @@ iOS set: `ios/Runner/Assets.xcassets/AppIcon.appiconset/`
 
 1. Codemagic’e GitHub reposunu ekle
 2. Team Integrations → Developer Portal / App Store Connect API key `"Codemagic"` bağla
-3. `ios-release` grubunda `CERTIFICATE_PRIVATE_KEY` secret’ını ekle
+3. `code_signing` grubunda `CERTIFICATE_PRIVATE_KEY` secret’ını ekle (`liquid_sort/.secrets/cert_key.pem`)
 4. App Store Connect’te Bundle ID `com.taslaktech.hexabloom` ile uygulamayı oluştur
 5. Application settings’te `codemagic.yaml` kullan → workflow: `ios-release` (TestFlight)
 
