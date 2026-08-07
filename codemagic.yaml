@@ -115,7 +115,6 @@ workflows:
           set -e
           cd "$CM_BUILD_DIR"
           flutter build ipa --release \
-            --build-number="$PROJECT_BUILD_NUMBER" \
             --export-options-plist=/Users/builder/export_options.plist
 
     artifacts:

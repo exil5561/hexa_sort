@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/app.dart';
 import '../../../app/theme/bloom_theme.dart';
+import '../../../core/ads/ad_mob_interstitial_service.dart';
 import '../../../core/haptics/haptic_manager.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/bloom_button.dart';
@@ -40,6 +41,7 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   bool _paused = false;
   bool _progressSaved = false;
   bool _experienceSaved = false;
+  bool _isAdvancing = false;
 
   @override
   void initState() {
@@ -64,6 +66,9 @@ class _GameScreenState extends ConsumerState<GameScreen> {
       reducedMotion: settings.reducedMotion,
       onSessionSettled: _onSessionChanged,
     );
+    if (InterstitialAdSchedule.shouldShowAfterLevel(widget.level.number)) {
+      ref.read(adMobInterstitialServiceProvider).loadInterstitial();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(audioManagerProvider).playMusic('gameplay');
     });
@@ -189,17 +194,31 @@ class _GameScreenState extends ConsumerState<GameScreen> {
   void _home() => Navigator.popUntil(context, (route) => route.isFirst);
 
   Future<void> _next() async {
+    if (_isAdvancing) return;
+    _isAdvancing = true;
     final repository = ref.read(saveGameRepositoryProvider);
     await widget.catalog.ensureGeneratedThrough(
       widget.level.number + 12,
       history: repository.loadExperience(),
     );
     if (!mounted) return;
-    Navigator.pushReplacementNamed(
-      context,
-      GameScreen.routeName,
-      arguments: widget.level.number + 1,
-    );
+
+    void openNextLevel() {
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(
+        context,
+        GameScreen.routeName,
+        arguments: widget.level.number + 1,
+      );
+    }
+
+    if (InterstitialAdSchedule.shouldShowAfterLevel(widget.level.number)) {
+      ref
+          .read(adMobInterstitialServiceProvider)
+          .showInterstitial(onComplete: openNextLevel);
+      return;
+    }
+    openNextLevel();
   }
 
   Future<void> _recordExperience() async {
