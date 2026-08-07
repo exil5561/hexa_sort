@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/ads/ad_mob_interstitial_service.dart';
+import '../core/ads/ad_mob_privacy_service.dart';
 import '../core/audio/audio_manager.dart';
 import '../features/gameplay/data/level_catalog.dart';
 import '../features/gameplay/presentation/game_screen.dart';
@@ -15,13 +19,37 @@ final audioManagerProvider = Provider<AudioManager>(
       throw UnimplementedError('AudioManager must be overridden at startup.'),
 );
 
-class HexaBloomApp extends ConsumerWidget {
+class HexaBloomApp extends ConsumerStatefulWidget {
   const HexaBloomApp({required this.catalog, super.key});
 
   final LevelCatalog catalog;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HexaBloomApp> createState() => _HexaBloomAppState();
+}
+
+class _HexaBloomAppState extends ConsumerState<HexaBloomApp> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_prepareAds());
+    });
+  }
+
+  Future<void> _prepareAds() async {
+    final canRequestAds = await ref
+        .read(adMobPrivacyServiceProvider)
+        .initialize();
+    if (!mounted || !canRequestAds) return;
+
+    // Preload only. Ads are never presented at launch; gameplay decides when
+    // the natural level-completion break has been reached.
+    ref.read(adMobInterstitialServiceProvider).loadInterstitial();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     ref
         .read(audioManagerProvider)
@@ -35,15 +63,18 @@ class HexaBloomApp extends ConsumerWidget {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       localeResolutionCallback: (locale, supportedLocales) =>
           BloomLocales.resolve(locale),
-      home: HomeScreen(catalog: catalog),
+      home: HomeScreen(catalog: widget.catalog),
       onGenerateRoute: (settings) {
         if (settings.name == LevelMapScreen.routeName) {
-          return _bloomRoute(LevelMapScreen(catalog: catalog));
+          return _bloomRoute(LevelMapScreen(catalog: widget.catalog));
         }
         if (settings.name == GameScreen.routeName) {
           final level = settings.arguments as int? ?? 1;
           return _bloomRoute(
-            GameScreen(level: catalog.byNumber(level), catalog: catalog),
+            GameScreen(
+              level: widget.catalog.byNumber(level),
+              catalog: widget.catalog,
+            ),
           );
         }
         return null;

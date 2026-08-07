@@ -18,7 +18,7 @@
 
 workflows:
   ios-release:
-    name: iOS Internal TestFlight Upload
+    name: iOS App Store Connect Upload
     max_build_duration: 90
     instance_type: mac_mini_m2
 
@@ -83,8 +83,7 @@ workflows:
         script: |
           #!/bin/sh
           set -e
-          xcode-project use-profiles \
-            --custom-export-options='{"testFlightInternalTestingOnly": true}'
+          xcode-project use-profiles
       - name: Get Flutter packages
         script: |
           #!/bin/sh
@@ -117,7 +116,7 @@ workflows:
           cd "$CM_BUILD_DIR"
           flutter build ipa --release \
             --export-options-plist=/Users/builder/export_options.plist
-      - name: Upload Build 8 and wait for Apple processing
+      - name: Upload Build 9 and wait for Apple processing
         script: |
           #!/bin/sh
           set -eu
@@ -126,8 +125,8 @@ workflows:
           VERSION_VALUE=$(awk '/^version:/ { print $2; exit }' pubspec.yaml)
           APP_VERSION=${VERSION_VALUE%%+*}
           APP_BUILD_NUMBER=${VERSION_VALUE##*+}
-          if [ "$APP_VERSION" != "1.0.0" ] || [ "$APP_BUILD_NUMBER" != "8" ]; then
-            echo "Expected version 1.0.0+8, found $VERSION_VALUE."
+          if [ "$APP_VERSION" != "1.0.0" ] || [ "$APP_BUILD_NUMBER" != "9" ]; then
+            echo "Expected version 1.0.0+9, found $VERSION_VALUE."
             exit 1
           fi
 
@@ -139,7 +138,8 @@ workflows:
           fi
 
           # Upload only. Review submission and tester-group assignment are
-          # intentionally absent; internal testers are assigned manually.
+          # intentionally absent. This regular build remains eligible for
+          # Internal TestFlight and manual App Review selection.
           app-store-connect publish --path "$IPA_PATH"
 
           DEADLINE=$(( $(date +%s) + 7200 ))
@@ -156,7 +156,7 @@ workflows:
 
             case "$PROCESSING_STATE" in
               VALID)
-                echo "App Store Connect finished processing Build 8."
+                echo "App Store Connect finished processing Build 9."
                 break
                 ;;
               FAILED|INVALID)
@@ -165,10 +165,10 @@ workflows:
                 ;;
               *)
                 if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-                  echo "Timed out waiting for Build 8 processing."
+                  echo "Timed out waiting for Build 9 processing."
                   exit 1
                 fi
-                echo "Build 8 state: $PROCESSING_STATE. Waiting 30 seconds..."
+                echo "Build 9 state: $PROCESSING_STATE. Waiting 30 seconds..."
                 sleep 30
                 ;;
             esac

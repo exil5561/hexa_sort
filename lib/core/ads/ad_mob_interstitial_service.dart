@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+
+import 'ad_mob_privacy_service.dart';
 
 abstract final class AdMobInterstitialConfig {
   static const testIosAdUnitId = 'ca-app-pub-3940256099942544/4411468910';
@@ -21,20 +24,43 @@ abstract final class InterstitialAdSchedule {
 final adMobInterstitialServiceProvider = Provider<AdMobInterstitialService>((
   ref,
 ) {
-  final service = AdMobInterstitialService();
+  final service = AdMobInterstitialService(
+    privacyService: ref.read(adMobPrivacyServiceProvider),
+  );
   ref.onDispose(service.dispose);
   return service;
 });
 
 class AdMobInterstitialService {
+  AdMobInterstitialService({required AdMobPrivacyService privacyService})
+    : _privacyService = privacyService;
+
+  final AdMobPrivacyService _privacyService;
   InterstitialAd? _interstitialAd;
   bool _isLoading = false;
+  bool _isWaitingForPrivacy = false;
   bool _isDisposed = false;
 
   bool get _isSupported => !kIsWeb && Platform.isIOS;
 
-  void loadInterstitial() {
-    if (!_isSupported || _isDisposed || _isLoading || _interstitialAd != null) {
+  void loadInterstitial() => unawaited(_loadInterstitial());
+
+  Future<void> _loadInterstitial() async {
+    if (!_isSupported ||
+        _isDisposed ||
+        _isLoading ||
+        _isWaitingForPrivacy ||
+        _interstitialAd != null) {
+      return;
+    }
+
+    _isWaitingForPrivacy = true;
+    final canRequestAds = await _privacyService.initialize();
+    _isWaitingForPrivacy = false;
+    if (!canRequestAds ||
+        _isDisposed ||
+        _isLoading ||
+        _interstitialAd != null) {
       return;
     }
 

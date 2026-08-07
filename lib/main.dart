@@ -1,8 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app.dart';
@@ -16,14 +14,6 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-    try {
-      await MobileAds.instance.initialize();
-    } catch (error, stackTrace) {
-      debugPrint('AdMob: SDK initialization failed: $error');
-      debugPrintStack(stackTrace: stackTrace);
-    }
-  }
   final preferences = await SharedPreferences.getInstance();
   final saveGame = SaveGameRepository(preferences);
   final savedProgress = PlayerProgress.fromJson(saveGame.loadProgress());

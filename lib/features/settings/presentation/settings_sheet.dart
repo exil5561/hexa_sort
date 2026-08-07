@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/bloom_theme.dart';
+import '../../../core/ads/ad_mob_privacy_service.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../progression/application/progress_controller.dart';
 import '../application/settings_controller.dart';
@@ -106,6 +107,23 @@ class SettingsSheet extends ConsumerWidget {
                       onSelected: controller.setLocaleTag,
                     ),
                   ),
+                  FutureBuilder<bool>(
+                    future: ref
+                        .read(adMobPrivacyServiceProvider)
+                        .isPrivacyOptionsRequired(),
+                    builder: (context, snapshot) {
+                      if (snapshot.data != true) {
+                        return const SizedBox.shrink();
+                      }
+                      return _SettingsAction(
+                        icon: Icons.privacy_tip_outlined,
+                        label: l10n.privacyChoices,
+                        onTap: () => ref
+                            .read(adMobPrivacyServiceProvider)
+                            .showPrivacyOptions(),
+                      );
+                    },
+                  ),
                   if (kDebugMode) ...[
                     const Divider(height: 28),
                     ListTile(
@@ -131,6 +149,35 @@ class SettingsSheet extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _SettingsAction extends StatelessWidget {
+  const _SettingsAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 10),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .72),
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: ListTile(
+      minTileHeight: 64,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      leading: Icon(icon, color: BloomColors.deepMint),
+      title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: onTap,
+    ),
+  );
 }
 
 Future<void> _showLanguagePicker(

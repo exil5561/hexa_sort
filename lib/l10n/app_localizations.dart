@@ -147,6 +147,7 @@ class AppLocalizations {
   String get language => _text('language');
   String get systemLanguage => _text('systemLanguage');
   String get chooseLanguage => _text('chooseLanguage');
+  String get privacyChoices => _text('privacyChoices');
   String get developerResetProgress => _text('developerResetProgress');
   String get backToHome => _text('backToHome');
   String get pauseGame => _text('pauseGame');
@@ -243,6 +244,7 @@ const _englishTranslations = <String, String>{
   'language': 'Language',
   'systemLanguage': 'System language',
   'chooseLanguage': 'Choose language',
+  'privacyChoices': 'Privacy choices',
   'developerResetProgress': 'Developer: reset progress',
   'backToHome': 'Back to home',
   'pauseGame': 'Pause game',
@@ -303,6 +305,7 @@ final _translations = <String, Map<String, String>>{
     'language': 'Dil',
     'systemLanguage': 'Sistem dili',
     'chooseLanguage': 'Dil seç',
+    'privacyChoices': 'Gizlilik seçenekleri',
     'developerResetProgress': 'Geliştirici: ilerlemeyi sıfırla',
     'backToHome': 'Ana ekrana dön',
     'pauseGame': 'Oyunu duraklat',
