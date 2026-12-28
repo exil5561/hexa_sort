@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'daily_translations.dart';
+import 'journey_translations.dart';
+
 class BloomLocaleOption {
   const BloomLocaleOption(this.tag, this.locale, this.nativeName);
 
@@ -112,7 +115,13 @@ class AppLocalizations {
   String _text(String key) {
     final localized = _translations[localeTag];
     assert(localized != null, 'Missing locale table for $localeTag.');
-    return localized?[key] ?? _translations['en']![key] ?? key;
+    return localized?[key] ??
+        journeyTranslations[localeTag]?[key] ??
+        dailyTranslations[localeTag]?[key] ??
+        _translations['en']![key] ??
+        journeyTranslations['en']![key] ??
+        dailyTranslations['en']![key] ??
+        key;
   }
 
   String _replace(String key, Map<String, String> values) {
@@ -177,6 +186,88 @@ class AppLocalizations {
   String get replayLevel => _text('replayLevel');
   String get pipSemanticLabel => _text('pipSemanticLabel');
 
+  String get tapToSkip => _text('tapToSkip');
+  String get watchIntro => _text('watchIntro');
+  String get aboutUs => _text('aboutUs');
+  String get aboutStudio => _text('aboutStudio');
+  String get otherProducts => _text('otherProducts');
+  String get liquidSortDescription => _text('liquidSortDescription');
+  String get esimstepDescription => _text('esimstepDescription');
+  String get vonuqDescription => _text('vonuqDescription');
+  String get icbcDescription => _text('icbcDescription');
+  String get sendFastMailDescription => _text('sendFastMailDescription');
+  String get adventure => _text('adventure');
+  String get runHint => _text('runHint');
+  String get moonName => _text('moonName');
+  String get moonBonus => _text('moonBonus');
+  String moonMission(String n) => _replace('moonMission', {'n': n});
+  String get moonJump => _text('moonJump');
+  String get moonFriend => _text('moonFriend');
+  String get moonCrab => _text('moonCrab');
+  String get moonFly => _text('moonFly');
+  String get moonAttack => _text('moonAttack');
+  String get moonStay => _text('moonStay');
+  String get moonFollow => _text('moonFollow');
+  String get moonWon => _text('moonWon');
+  String get moonRest => _text('moonRest');
+  String get moonMore => _text('moonMore');
+  String get homeGarden => _text('homeGarden');
+  String get homeAdventure => _text('homeAdventure');
+  String get homeTower => _text('homeTower');
+  String get homeShop => _text('homeShop');
+  String get adventureBoss => _text('adventureBoss');
+  String get tower => _text('tower');
+  String get towerGoal => _text('towerGoal');
+  String get towerHow => _text('towerHow');
+  String get towerTurn => _text('towerTurn');
+  String get towerHurry => _text('towerHurry');
+  String get towerWon => _text('towerWon');
+  String get towerTime => _text('towerTime');
+  String get towerRing => _text('towerRing');
+  String get towerStone => _text('towerStone');
+  String get towerClock => _text('towerClock');
+  String get towerBoss => _text('towerBoss');
+  String get towerRainbow => _text('towerRainbow');
+  String get towerIce => _text('towerIce');
+  String get shop => _text('shop');
+  String get dailyQuests => _text('dailyQuests');
+  String get questsHint => _text('questsHint');
+  String get questsReady => _text('questsReady');
+  String questName(String kind) => _text('quest_$kind');
+  String get pipsGarden => _text('pipsGarden');
+  String get decorate => _text('decorate');
+  String get gardenHint => _text('gardenHint');
+  String get putOut => _text('putOut');
+  String get putAway => _text('putAway');
+  String decorName(String decor) => _text('decor_$decor');
+  String get continueRun => _text('continueRun');
+  String get continueHint => _text('continueHint');
+  String get hard => _text('hard');
+  String get boss => _text('boss');
+  String get goals => _text('goals');
+  String get goalClear => _text('goalClear');
+  String get goalColor => _text('goalColor');
+  String get goalChain => _text('goalChain');
+  String get goalBlooms => _text('goalBlooms');
+
+  /// Name of the booster stored under [saveKey] ('colorBrush' reads 'brush').
+  String boosterName(String saveKey) => _text(_boosterKey(saveKey));
+  String boosterHint(String saveKey) => _text('${_boosterKey(saveKey)}Hint');
+  static String _boosterKey(String saveKey) =>
+      saveKey == 'colorBrush' ? 'brush' : saveKey;
+
+  String unlocksAt(String number) => _replace('unlocksAt', {'number': number});
+  String worldName(String worldId) => _text('world_$worldId');
+  String gardenStage(int stage) => _text('stage${stage.clamp(0, 4)}');
+  String nextStage(String number) => _replace('nextStage', {'number': number});
+  String get gardenComplete => _text('gardenComplete');
+  String get comeBackTomorrow => _text('comeBackTomorrow');
+  String dayNumber(String number) => _replace('dayN', {'number': number});
+  String get notEnough => _text('notEnough');
+  String get tapToContinue => _text('tapToContinue');
+  String chapter(String number) => _replace('chapter', {'number': number});
+  String storyLine(String key) => _text(key);
+
   String levelName(int levelNumber) => switch (levelNumber) {
     1 => _text('levelName1'),
     2 => _text('levelName2'),
@@ -191,7 +282,14 @@ class AppLocalizations {
     final tag = BloomLocales.tagOf(BloomLocales.resolve(locale));
     final englishKeys = _translations['en']!.keys.toSet();
     final localeKeys = _translations[tag]?.keys.toSet() ?? const <String>{};
-    return englishKeys.difference(localeKeys).toList()..sort();
+    final journeyKeys = journeyTranslations['en']!.keys.toSet().difference(
+      journeyTranslations[tag]?.keys.toSet() ?? const <String>{},
+    );
+    final dailyKeys = dailyTranslations['en']!.keys.toSet().difference(
+      dailyTranslations[tag]?.keys.toSet() ?? const <String>{},
+    );
+    return [...englishKeys.difference(localeKeys), ...journeyKeys, ...dailyKeys]
+      ..sort();
   }
 }
 

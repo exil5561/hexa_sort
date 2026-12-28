@@ -8,11 +8,14 @@ void drawNatureSymbol(
   required Offset center,
   required double size,
   required TileColorType type,
+  bool highContrast = false,
 }) {
   canvas.save();
   canvas.translate(center.dx, center.dy);
-  final shadow = Paint()..color = const Color(0x420E3150);
-  final face = Paint()..color = const Color(0xD9FFFFFF);
+  final shadow = Paint()
+    ..color = highContrast ? const Color(0xB3FFFFFF) : const Color(0x4D0E3150);
+  final face = Paint()
+    ..color = highContrast ? const Color(0xFF1B2146) : const Color(0xF2FFFFFF);
   final highlight = Paint()
     ..color = const Color(0xB8FFFFFF)
     ..style = PaintingStyle.stroke

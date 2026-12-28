@@ -19,7 +19,7 @@ class AdMobPrivacyService {
   Future<bool>? _initialization;
   bool _mobileAdsInitialized = false;
 
-  bool get _isSupported => !kIsWeb && Platform.isIOS;
+  bool get _isSupported => !kIsWeb && (Platform.isIOS || Platform.isAndroid);
 
   Future<bool> initialize() {
     if (!_isSupported) return Future<bool>.value(false);
@@ -28,7 +28,7 @@ class AdMobPrivacyService {
 
   Future<bool> _initialize() async {
     await _updateConsentAndShowRequiredForm();
-    await _requestTrackingAuthorizationIfNeeded();
+    if (Platform.isIOS) await _requestTrackingAuthorizationIfNeeded();
 
     final canRequestAds = await _canRequestAds();
     if (!canRequestAds) {

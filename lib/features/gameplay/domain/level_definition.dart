@@ -133,6 +133,8 @@ class LevelDefinition {
     this.difficulty = 1,
     this.generated = false,
     this.debugMetadata = const {},
+    this.stoneDurability = 0,
+    this.gloomInterval,
   });
 
   final int number;
@@ -155,6 +157,63 @@ class LevelDefinition {
   final int difficulty;
   final bool generated;
   final Map<String, dynamic> debugMetadata;
+
+  /// Adjacent blooms needed to break a stone. Zero keeps stones permanent.
+  final int stoneDurability;
+
+  /// Placements without a bloom before the Gloom takes an empty bed.
+  final int? gloomInterval;
+
+  bool get isBoss => debugMetadata['isBoss'] == true || number % 25 == 0;
+
+  /// The fourth level of every group is the deliberate difficulty spike.
+  bool get isHard => !isBoss && number > 5 && number % 5 == 4;
+
+  /// Reuses a recipe under another level number (calibration tooling).
+  LevelDefinition withNumber(int number) => copyWith(number: number);
+
+  LevelDefinition copyWith({
+    int? number,
+    int? seed,
+    Set<HexCoordinate>? activeCells,
+    Set<HexCoordinate>? blockedCells,
+    Map<HexCoordinate, StackModel>? initialStacks,
+    List<TrayStackDefinition>? traySequence,
+    TrayGenerationPolicy? trayPolicy,
+    List<TileColorType>? availableColors,
+    List<LevelObjective>? objectives,
+    int? minimumExpectedPlacements,
+    int? maximumExpectedPlacements,
+    String? boardShape,
+    Map<String, dynamic>? debugMetadata,
+    int? stoneDurability,
+    int? gloomInterval,
+  }) => LevelDefinition(
+    number: number ?? this.number,
+    name: name,
+    seed: seed ?? this.seed,
+    activeCells: activeCells ?? this.activeCells,
+    blockedCells: blockedCells ?? this.blockedCells,
+    initialStacks: initialStacks ?? this.initialStacks,
+    traySequence: traySequence ?? this.traySequence,
+    trayPolicy: trayPolicy ?? this.trayPolicy,
+    availableColors: availableColors ?? this.availableColors,
+    clearThreshold: clearThreshold,
+    objectives: objectives ?? this.objectives,
+    tutorialMessages: tutorialMessages,
+    minimumExpectedPlacements:
+        minimumExpectedPlacements ?? this.minimumExpectedPlacements,
+    maximumExpectedPlacements:
+        maximumExpectedPlacements ?? this.maximumExpectedPlacements,
+    moveLimit: moveLimit,
+    theme: theme,
+    boardShape: boardShape ?? this.boardShape,
+    difficulty: difficulty,
+    generated: generated,
+    debugMetadata: debugMetadata ?? this.debugMetadata,
+    stoneDurability: stoneDurability ?? this.stoneDurability,
+    gloomInterval: gloomInterval ?? this.gloomInterval,
+  );
 
   LevelObjective get primaryObjective => objectives.first;
 
@@ -200,6 +259,8 @@ class LevelDefinition {
     'difficulty': difficulty,
     'generated': generated,
     'debugMetadata': debugMetadata,
+    if (stoneDurability > 0) 'stoneDurability': stoneDurability,
+    if (gloomInterval != null) 'gloomInterval': gloomInterval,
   };
 
   factory LevelDefinition.fromJson(Map<String, dynamic> json) {
@@ -272,6 +333,8 @@ class LevelDefinition {
       difficulty: json['difficulty'] as int? ?? number,
       generated: json['generated'] as bool? ?? false,
       debugMetadata: json['debugMetadata'] as Map<String, dynamic>? ?? const {},
+      stoneDurability: json['stoneDurability'] as int? ?? 0,
+      gloomInterval: json['gloomInterval'] as int?,
     );
   }
 }

@@ -53,10 +53,8 @@ See [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md) for the gri
 
 Level Engine specifications: [LEVEL_ENGINE.md](LEVEL_ENGINE.md), [MECHANIC_SCHEDULER.md](MECHANIC_SCHEDULER.md), [LEVEL_GENERATOR.md](LEVEL_GENERATOR.md), [LEVEL_VALIDATOR.md](LEVEL_VALIDATOR.md), [WORLD_DESIGN.md](WORLD_DESIGN.md), [DIFFICULTY_SYSTEM.md](DIFFICULTY_SYSTEM.md), and [CONTENT_PIPELINE.md](CONTENT_PIPELINE.md).
 
-## Placeholder content
+## Art and audio
 
-Pip is an original generated mascot asset. The Sky Garden, board, tile symbols, lighting, particles, logo, and buttons are layered or procedural. The checked-in WAV files are original synthesized placeholders and can be regenerated with:
+Pip is an original generated mascot asset. The Sky Garden, board, tile symbols, lighting, particles, logo, and buttons are layered or procedural.
 
-```powershell
-dart run tool/generate_audio.dart
-```
+The four instrumental loops in `assets/audio/music` and the effects in `assets/audio/sfx` were created with OpenAI Sound and edited for the game. The menu, puzzle, tower and adventure each have a dedicated loop. The effects are mono 48 kHz PCM16 WAVs. Register new effects and music in `DeviceAudioManager`. The legacy Dart generators write placeholder sounds to `build/placeholder_audio` for comparison.

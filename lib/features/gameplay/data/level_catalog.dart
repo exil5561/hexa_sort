@@ -13,6 +13,7 @@ import '../../level_engine/domain/experience_models.dart';
 import '../../level_engine/domain/level_recipe.dart';
 import '../../level_engine/domain/level_validation.dart';
 import '../../level_engine/domain/mechanic_schedule.dart';
+import '../../level_engine/services/journey_tuner.dart';
 import '../../level_engine/services/level_generator.dart';
 import '../../level_engine/services/level_validator.dart';
 import '../../level_engine/services/mechanic_scheduler.dart';
@@ -24,6 +25,14 @@ import '../../worlds/services/world_progression_controller.dart';
 import '../domain/level_definition.dart';
 
 class LevelCatalog extends ChangeNotifier {
+  /// The story ends at Level 100. Afterwards the gardens repeat with new
+  /// layouts so finishing the story never strands a player.
+  static const maximumLevel = 300;
+
+  /// Levels 6-100, generated and validated by tool/bundle_journey_test.dart so
+  /// no phone has to spend seconds planning them at launch.
+  static const journeyAsset = 'assets/levels/journey_levels.json';
+
   LevelCatalog._(
     List<LevelDefinition> levels,
     Map<int, LevelValidationResult> validations,
@@ -65,6 +74,7 @@ class LevelCatalog extends ChangeNotifier {
     PlayerExperienceHistory? history,
     SaveGameRepository? repository,
     int ensureThrough = 30,
+    bool useBundledJourney = false,
   }) async {
     final loaded = await Future.wait([
       rootBundle.loadString('assets/levels/starter_levels.json'),
@@ -78,22 +88,28 @@ class LevelCatalog extends ChangeNotifier {
     final starters = values
         .map(LevelDefinition.fromJson)
         .map(const Phase6LevelCalibrator().apply)
+        .map(const JourneyTuner().apply)
         .toList();
     final policy = loaded[1] as MechanicSchedulerPolicy;
     final content = loaded[2] as SchedulerContentCatalog;
     final worldCatalog = loaded[3] as WorldCatalog;
-    const validator = LevelValidator();
-    final validations = {
-      for (final level in starters) level.number: validator.validate(level),
-    };
-    final cached = _loadCachedLevels(repository);
-    for (final level in cached) {
-      final validation = validator.validate(level);
-      if (validation.valid) {
-        starters.add(level);
-        validations[level.number] = validation;
-      }
-    }
+    // Cached levels were validated before they were stored. Their results are
+    // recomputed on demand so a long journey does not slow every launch down.
+    final validations = <int, LevelValidationResult>{};
+    final journey = useBundledJourney
+        ? _decodeLevels(
+            jsonDecode(await rootBundle.loadString(journeyAsset))
+                as Map<String, dynamic>,
+          )
+        : const <LevelDefinition>[];
+    final bundled = {for (final level in journey) level.number};
+    starters
+      ..addAll(journey)
+      ..addAll(
+        _decodeLevels(
+          repository?.loadGeneratedLevels() ?? const {},
+        ).where((level) => !bundled.contains(level.number)),
+      );
     starters.sort((a, b) => a.number.compareTo(b.number));
     final catalog = LevelCatalog._(
       starters,
@@ -111,11 +127,8 @@ class LevelCatalog extends ChangeNotifier {
     return catalog;
   }
 
-  static List<LevelDefinition> _loadCachedLevels(
-    SaveGameRepository? repository,
-  ) {
-    final payload = repository?.loadGeneratedLevels() ?? const {};
-    if (payload['schemaVersion'] != 7) return [];
+  static List<LevelDefinition> _decodeLevels(Map<String, dynamic> payload) {
+    if (payload['schemaVersion'] != JourneyTuner.recipeVersion) return [];
     try {
       return (payload['levels'] as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
@@ -124,8 +137,9 @@ class LevelCatalog extends ChangeNotifier {
             (level) =>
                 level.generated &&
                 level.number >= 6 &&
-                level.debugMetadata['recipeVersion'] == 7 &&
-                level.number <= 100,
+                level.debugMetadata['recipeVersion'] ==
+                    JourneyTuner.recipeVersion &&
+                level.number <= maximumLevel,
           )
           .toList();
     } on Object {
@@ -137,7 +151,7 @@ class LevelCatalog extends ChangeNotifier {
     int target, {
     required PlayerExperienceHistory history,
   }) {
-    final supportedTarget = target.clamp(1, worlds.last.lastLevel);
+    final supportedTarget = target.clamp(1, maximumLevel);
     _requestedTarget = math.max(_requestedTarget, supportedTarget);
     _latestHistory = history;
     return _pendingGeneration ??= _drainGeneration().whenComplete(() {
@@ -191,8 +205,10 @@ class LevelCatalog extends ChangeNotifier {
         schedule,
         worldName: world.name,
       );
-      final candidate = const Phase6LevelCalibrator().apply(
-        const LevelGenerator().generate(recipe),
+      final candidate = const JourneyTuner().apply(
+        const Phase6LevelCalibrator().apply(
+          const LevelGenerator().generate(recipe),
+        ),
       );
       final validation = const LevelValidator().validate(candidate);
       _log(
@@ -225,23 +241,27 @@ class LevelCatalog extends ChangeNotifier {
         schedule,
         worldName: world.name,
       );
-      accepted = const Phase6LevelCalibrator().apply(
-        const LevelGenerator().generate(recipe),
-      );
-      acceptedValidation = const LevelValidator().validate(accepted);
-      accepted.debugMetadata['safeFallback'] = true;
-      accepted.debugMetadata['validatorResult'] = acceptedValidation.summary;
-      if (!acceptedValidation.valid) {
-        throw StateError(
-          'Level $levelNumber failed retries and safe fallback: '
-          '${acceptedValidation.summary}',
-        );
+      final base = const LevelGenerator().generate(recipe);
+      // A level must never stop the app from starting. Lower the pressure
+      // until the planner finds a route and keep the gentlest one otherwise.
+      for (
+        var pressure = JourneyTuner.pressureFor(levelNumber) % 16;
+        pressure >= 0;
+        pressure--
+      ) {
+        accepted = const JourneyTuner().apply(base, pressure: pressure);
+        acceptedValidation = const LevelValidator().validate(accepted);
+        if (acceptedValidation.valid) break;
       }
+      accepted!.debugMetadata['safeFallback'] = true;
+      accepted.debugMetadata['validatorResult'] = acceptedValidation!.summary;
       _log(levelNumber, 'fallback', 'validated', {
         'seed': schedule.seed,
         'validation': acceptedValidation.summary,
       });
     }
+    accepted.debugMetadata['parPlacements'] =
+        acceptedValidation.simulation.placements;
     _levels.add(accepted);
     _levels.sort((a, b) => a.number.compareTo(b.number));
     _validationResults[levelNumber] = acceptedValidation;
@@ -267,7 +287,7 @@ class LevelCatalog extends ChangeNotifier {
     objectiveIds: const {'clear_layers'},
     obstacleIds: const {},
     isBoss: level % 25 == 0,
-    isRewardLevel: false,
+    isRewardLevel: level % 5 == 0 && level % 25 != 0,
     assist:
         source?.assist ??
         const GenerationAssist(
@@ -373,18 +393,21 @@ class LevelCatalog extends ChangeNotifier {
     if (_generationLog.length > 300) _generationLog.removeLast();
   }
 
+  /// Everything generated so far, in the format of the cache and the asset.
+  Map<String, dynamic> exportGenerated() => {
+    'schemaVersion': JourneyTuner.recipeVersion,
+    'recipeVersion': JourneyTuner.recipeVersion,
+    'levels': _levels
+        .where((level) => level.generated)
+        .map((level) => level.toJson())
+        .toList(growable: false),
+  };
+
   Future<void> _persistGeneratedState() async {
     final repository = _repository;
     if (repository == null) return;
     await Future.wait([
-      repository.saveGeneratedLevels({
-        'schemaVersion': 7,
-        'recipeVersion': 7,
-        'levels': _levels
-            .where((level) => level.generated)
-            .map((level) => level.toJson())
-            .toList(growable: false),
-      }),
+      repository.saveGeneratedLevels(exportGenerated()),
       repository.saveGenerationLog(_generationLog),
     ]);
   }
@@ -411,9 +434,9 @@ class LevelCatalog extends ChangeNotifier {
   }
 
   LevelValidationResult validationFor(int number) {
-    final result = _validationResults[number];
-    if (result == null) throw StateError('No validation for Level $number.');
-    return result;
+    return _validationResults[number] ??= const LevelValidator().validate(
+      byNumber(number),
+    );
   }
 }
 

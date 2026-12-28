@@ -39,7 +39,9 @@ void main() {
     ),
   };
   for (final entry in clips.entries) {
-    final file = File(entry.key)..parent.createSync(recursive: true);
+    final file = File(
+      entry.key.replaceFirst('assets/audio/', 'build/placeholder_audio/'),
+    )..parent.createSync(recursive: true);
     file.writeAsBytesSync(
       _wav(entry.value.frequency, entry.value.seconds, entry.value.wave),
     );

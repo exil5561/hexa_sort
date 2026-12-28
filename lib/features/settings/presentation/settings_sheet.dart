@@ -5,18 +5,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/bloom_theme.dart';
 import '../../../core/ads/ad_mob_privacy_service.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../../shared/widgets/bloom_button.dart';
+import '../../../shared/widgets/bloom_ui.dart';
+import '../../intro/intro_screen.dart';
 import '../../progression/application/progress_controller.dart';
 import '../application/settings_controller.dart';
+import 'about_sheet.dart';
 
-Future<void> showSettingsSheet(BuildContext context) =>
+Future<void> showSettingsSheet(BuildContext context, {bool showAbout = false}) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => const SettingsSheet(),
+      builder: (_) => SettingsSheet(showAbout: showAbout),
     );
 
 class SettingsSheet extends ConsumerWidget {
-  const SettingsSheet({super.key});
+  const SettingsSheet({super.key, this.showAbout = false});
+
+  // Only the home menu offers the portfolio, never the pause menu.
+  final bool showAbout;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -26,19 +33,8 @@ class SettingsSheet extends ConsumerWidget {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(14),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: BloomColors.cream,
-            borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: Colors.white, width: 3),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x330F3152),
-                blurRadius: 30,
-                offset: Offset(0, 12),
-              ),
-            ],
-          ),
+        child: BloomCard(
+          padding: EdgeInsets.zero,
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(context).height * .86,
@@ -58,10 +54,10 @@ class SettingsSheet extends ConsumerWidget {
                           style: Theme.of(context).textTheme.headlineMedium,
                         ),
                       ),
-                      IconButton(
+                      BloomIconButton(
+                        icon: Icons.close_rounded,
                         tooltip: l10n.closeSettings,
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close_rounded),
                       ),
                     ],
                   ),
@@ -107,6 +103,11 @@ class SettingsSheet extends ConsumerWidget {
                       onSelected: controller.setLocaleTag,
                     ),
                   ),
+                  _SettingsAction(
+                    icon: Icons.movie_rounded,
+                    label: l10n.watchIntro,
+                    onTap: () => replayIntro(context, ref),
+                  ),
                   FutureBuilder<bool>(
                     future: ref
                         .read(adMobPrivacyServiceProvider)
@@ -124,6 +125,17 @@ class SettingsSheet extends ConsumerWidget {
                       );
                     },
                   ),
+                  if (showAbout)
+                    _SettingsAction(
+                      icon: Icons.info_outline_rounded,
+                      label: l10n.aboutUs,
+                      onTap: () => showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        useSafeArea: true,
+                        builder: (_) => const AboutSheet(),
+                      ),
+                    ),
                   if (kDebugMode) ...[
                     const Divider(height: 28),
                     ListTile(

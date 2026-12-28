@@ -8,40 +8,62 @@ import 'package:flutter/material.dart';
 
 import '../../domain/stack_model.dart';
 import '../hexa_bloom_game.dart';
-import '../rendering/nature_symbol_renderer.dart';
+import '../rendering/tile_art.dart';
 
 class TrayPieceComponent extends PositionComponent
     with DragCallbacks, HasGameReference<HexaBloomGame> {
-  TrayPieceComponent({required this.piece, required Vector2 home})
-    : home = home.clone(),
-      super(
-        position: home,
-        size: Vector2.all(88),
-        anchor: Anchor.center,
-        priority: 10,
-      );
+  TrayPieceComponent({
+    required this.piece,
+    required Vector2 home,
+    this.entranceDelay,
+  }) : home = home.clone(),
+       super(
+         position: home,
+         size: Vector2(104, 124),
+         anchor: const Anchor(.5, .72),
+         priority: 10,
+       );
+
+  /// Lifts the stack above the finger so the target bed stays visible.
+  static const fingerLift = 62.0;
+  static const radius = 36.0;
 
   final TrayPieceModel piece;
   final Vector2 home;
+
+  /// Set for a freshly dealt stack; it drops in after this delay.
+  final double? entranceDelay;
   bool _acceptedDrag = false;
+  bool _settling = false;
+  Vector2 _finger = Vector2.zero();
+  double _age = 0;
+
+  double get _boardScale => game.board.tileRadius / radius;
 
   @override
   void onDragStart(DragStartEvent event) {
     super.onDragStart(event);
-    if (!game.canDrag) return;
+    if (!game.canDrag || _settling) return;
     _acceptedDrag = true;
-    scale = Vector2.all(1.07);
-    position.y -= 20;
+    _finger = event.canvasPosition.clone();
     priority = 40;
+    add(
+      ScaleEffect.to(
+        Vector2.all(math.max(1, _boardScale)),
+        EffectController(duration: .12, curve: Curves.easeOut),
+      ),
+    );
     game.beginDrag(this);
   }
 
   @override
   void onDragUpdate(DragUpdateEvent event) {
     if (!_acceptedDrag) return;
-    position.add(event.localDelta);
-    game.updateDrag(position);
+    _finger = event.canvasEndPosition.clone();
+    game.updateDrag(this, _target);
   }
+
+  Vector2 get _target => _finger - Vector2(0, fingerLift);
 
   @override
   void onDragEnd(DragEndEvent event) {
@@ -60,119 +82,83 @@ class TrayPieceComponent extends PositionComponent
   }
 
   Future<void> snapTo(Vector2 target, {double duration = .18}) async {
+    _settling = true;
     final completer = Completer<void>();
     add(
       MoveEffect.to(
         target,
-        EffectController(duration: duration, curve: Curves.easeOutBack),
+        EffectController(duration: duration, curve: Curves.easeInCubic),
         onComplete: completer.complete,
       ),
     );
-    add(ScaleEffect.to(Vector2.all(.88), EffectController(duration: duration)));
+    add(
+      ScaleEffect.to(
+        Vector2.all(_boardScale),
+        EffectController(duration: duration),
+      ),
+    );
     await completer.future;
   }
 
   Future<void> returnHome() async {
+    _settling = true;
     priority = 10;
     final completer = Completer<void>();
     add(
       MoveEffect.to(
         home,
-        EffectController(duration: .26, curve: Curves.easeOutBack),
-        onComplete: completer.complete,
+        EffectController(duration: .3, curve: Curves.easeOutBack),
+        onComplete: () {
+          _settling = false;
+          completer.complete();
+        },
       ),
     );
-    add(ScaleEffect.to(Vector2.all(1), EffectController(duration: .18)));
+    add(ScaleEffect.to(Vector2.all(1), EffectController(duration: .2)));
     await completer.future;
   }
 
   @override
-  void render(Canvas canvas) {
-    final center = Vector2(size.x / 2, size.y / 2 + 5);
-    final radius = size.x * .32;
-    final visibleStart = math.max(0, piece.stack.tiles.length - 12);
-    const layerOffset = 5.0;
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(center.x, center.y + 22),
-        width: radius * 2.2,
-        height: radius * .65,
-      ),
-      Paint()
-        ..color = const Color(0x330D3F60)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-    );
-    for (var index = visibleStart; index < piece.stack.tiles.length; index++) {
-      final tile = piece.stack.tiles[index];
-      final localIndex = index - visibleStart;
-      final tileCenter = center + Vector2(0, -localIndex * layerOffset);
-      final color = Color(tile.color.argb);
-      canvas.drawPath(
-        _hex(tileCenter + Vector2(0, 4.2), radius),
-        Paint()..color = Color.lerp(color, const Color(0xFF182947), .38)!,
-      );
-      canvas.drawPath(
-        _hex(tileCenter, radius),
-        Paint()
-          ..shader =
-              LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.lerp(color, Colors.white, .4)!,
-                  color,
-                  Color.lerp(color, const Color(0xFF28415D), .12)!,
-                ],
-              ).createShader(
-                Rect.fromCircle(center: tileCenter.toOffset(), radius: radius),
-              ),
-      );
-      canvas.drawPath(
-        _hex(tileCenter, radius * .88),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = index == piece.stack.tiles.length - 1 ? 1.9 : 1.0
-          ..color = Colors.white.withValues(
-            alpha: index == piece.stack.tiles.length - 1 ? .5 : .2,
-          ),
-      );
+  void update(double dt) {
+    super.update(dt);
+    _age += math.min(dt, .05);
+    if (_acceptedDrag) {
+      // A short chase keeps the drag fluid without feeling laggy.
+      position.lerp(_target, 1 - math.pow(.0000001, dt).toDouble());
     }
-    final top = piece.stack.tiles.last;
-    final topCenter =
-        center +
-        Vector2(
-          0,
-          -(piece.stack.tiles.length - visibleStart - 1) * layerOffset,
-        );
-    drawNatureSymbol(
-      canvas,
-      center: topCenter.toOffset(),
-      size: 19,
-      type: top.color,
-    );
   }
-}
 
-final Map<int, Path> _trayHexGeometryCache = {};
-
-Path _hex(Vector2 center, double radius) {
-  final cacheKey = (radius * 100).round();
-  final geometry = _trayHexGeometryCache.putIfAbsent(cacheKey, () {
-    final cachedRadius = cacheKey / 100;
-    final path = Path();
-    for (var index = 0; index < 6; index++) {
-      final angle = -math.pi / 2 + index * math.pi / 3;
-      final point = Offset(
-        math.cos(angle) * cachedRadius,
-        math.sin(angle) * cachedRadius,
-      );
-      if (index == 0) {
-        path.moveTo(point.dx, point.dy);
-      } else {
-        path.lineTo(point.dx, point.dy);
+  @override
+  void render(Canvas canvas) {
+    final art = game.art;
+    final delay = entranceDelay;
+    var lift = 0.0;
+    var opacity = 1.0;
+    if (delay != null && !game.effectiveReducedMotion) {
+      final t = ((_age - delay) / .42).clamp(0.0, 1.0);
+      if (t < 1) {
+        lift = -(1 - Curves.easeOutBack.transform(t)) * 70;
+        opacity = (t * 3).clamp(0, 1);
       }
     }
-    return path..close();
-  });
-  return geometry.shift(center.toOffset());
+    final idle = _acceptedDrag || _settling || game.effectiveReducedMotion
+        ? 0.0
+        : math.sin(_age * 2.1 + home.x) * 1.4;
+    final base = Offset(size.x * .5, size.y * .72);
+    if (opacity >= 1) {
+      art.drawShadow(canvas, base.translate(0, _acceptedDrag ? 16 : 2), radius);
+    }
+    final tiles = piece.stack.tiles;
+    const layer = radius * TileArt.layerHeight;
+    for (var index = 0; index < tiles.length; index++) {
+      art.draw(
+        canvas,
+        tiles[index].color,
+        base.translate(0, -(index + 1) * layer + lift + idle),
+        radius,
+        symbol: index == tiles.length - 1,
+        opacity: opacity,
+      );
+    }
+  }
 }

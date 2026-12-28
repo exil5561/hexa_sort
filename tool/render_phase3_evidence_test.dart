@@ -145,7 +145,7 @@ void main() {
               reached[index].complete();
               await release[index].future;
             },
-            onOperation: (operation) async {},
+            onOperation: (operation, _) async {},
           )
           .then((_) => animationFinished = true),
     );

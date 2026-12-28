@@ -1,8 +1,12 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../features/worlds/domain/world_definition.dart';
+import '../graphics/shader_library.dart';
 
 enum WorldVisualQuality { low, medium, high }
 
@@ -198,22 +202,37 @@ class DynamicWorldLayout {
   }
 }
 
+/// Animated scenery behind every screen.
+///
+/// The sky is a fragment shader rendered at a fraction of the screen size and
+/// scaled up, so the volumetric clouds stay cheap on older phones. Everything
+/// is drawn by one painter and never rebuilds the interface on top of it.
 class DynamicWorldBackground extends StatefulWidget {
   const DynamicWorldBackground({
     required this.world,
     required this.seed,
     super.key,
     this.reducedMotion = false,
+    this.moonlit = false,
+    this.moonlitImage = 'assets/images/home/night.webp',
+    this.smallFireflies = true,
     this.quality = WorldVisualQuality.high,
     this.progressionStage = 0,
+    this.gloom,
     this.child,
   });
 
   final WorldDefinition world;
   final int seed;
   final bool reducedMotion;
+  final bool moonlit;
+  final String moonlitImage;
+  final bool smallFireflies;
   final WorldVisualQuality quality;
   final int progressionStage;
+
+  /// How strongly the Gloom drains the sky, 0 to 1.
+  final ValueListenable<double>? gloom;
   final Widget? child;
 
   @override
@@ -222,278 +241,369 @@ class DynamicWorldBackground extends StatefulWidget {
 
 class _DynamicWorldBackgroundState extends State<DynamicWorldBackground>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 28),
-  )..repeat();
-  late DynamicWorldLayout _layout = _generateLayout();
-
-  DynamicWorldLayout _generateLayout() => DynamicWorldLayout.generate(
-    world: widget.world,
-    seed: widget.seed,
-    quality: widget.quality,
-    progressionStage: widget.progressionStage,
-  );
+  final _WorldScene _scene = _WorldScene();
+  late final Ticker _ticker = createTicker(_tick);
+  final Map<String, (ImageStream, ImageStreamListener)> _streams = {};
 
   @override
-  void didUpdateWidget(covariant DynamicWorldBackground oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.world.id != widget.world.id ||
-        oldWidget.seed != widget.seed ||
-        oldWidget.quality != widget.quality ||
-        oldWidget.progressionStage != widget.progressionStage) {
-      _layout = _generateLayout();
+  void initState() {
+    super.initState();
+    _updateScene();
+    if (!widget.moonlit) _loadSky();
+    if (!widget.reducedMotion) _ticker.start();
+  }
+
+  void _loadSky() {
+    ShaderLibrary.load().then((_) {
+      if (!mounted) return;
+      _scene
+        ..shader ??= ShaderLibrary.sky()
+        ..refresh();
+    });
+  }
+
+  void _tick(Duration elapsed) {
+    final seconds = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    // Half the display rate is plenty for slow scenery.
+    if (seconds - _scene.time < 1 / 31) return;
+    final target = widget.gloom?.value ?? 0;
+    _scene
+      ..gloom += (target - _scene.gloom) * .06
+      ..time = seconds
+      ..refresh();
+  }
+
+  void _updateScene() {
+    _scene
+      ..world = widget.world
+      ..moonlit = widget.moonlit
+      ..seed = widget.seed
+      ..reducedMotion = widget.reducedMotion
+      ..layout = DynamicWorldLayout.generate(
+        world: widget.world,
+        seed: widget.seed,
+        quality: widget.quality,
+        progressionStage: widget.progressionStage,
+      );
+  }
+
+  void _loadImages() {
+    if (widget.moonlit) return;
+    final configuration = createLocalImageConfiguration(context);
+    for (final layer in _scene.layout.layers) {
+      final asset = layer.assetPath;
+      if (_streams.containsKey(asset)) continue;
+      final stream = AssetImage(asset).resolve(configuration);
+      final listener = ImageStreamListener((info, _) {
+        _scene.images.remove(asset)?.dispose();
+        _scene.images[asset] = info;
+        _scene.refresh();
+      }, onError: (error, _) => debugPrint('Scenery $asset failed: $error'));
+      _streams[asset] = (stream, listener);
+      stream.addListener(listener);
     }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    for (final asset in widget.world.assetPaths) {
-      precacheImage(AssetImage(asset), context);
+    _loadImages();
+  }
+
+  @override
+  void didUpdateWidget(covariant DynamicWorldBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.moonlit && !widget.moonlit) _loadSky();
+    if (oldWidget.world.id != widget.world.id ||
+        oldWidget.moonlit != widget.moonlit ||
+        oldWidget.seed != widget.seed ||
+        oldWidget.quality != widget.quality ||
+        oldWidget.reducedMotion != widget.reducedMotion ||
+        oldWidget.progressionStage != widget.progressionStage) {
+      _updateScene();
+      _loadImages();
+      _scene.refresh();
+    }
+    if (widget.reducedMotion && _ticker.isActive) _ticker.stop();
+    if (!widget.reducedMotion && !_ticker.isActive) {
+      _scene.time = 0;
+      _ticker.start();
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _ticker.dispose();
+    for (final (stream, listener) in _streams.values) {
+      stream.removeListener(listener);
+    }
+    _scene.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    child: widget.child,
-    builder: (context, child) {
-      final progress = widget.reducedMotion ? 0.0 : _controller.value;
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final size = constraints.biggest;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      widget.world.lighting.skyTop,
-                      widget.world.lighting.skyMiddle,
-                      widget.world.lighting.skyBottom,
-                    ],
-                    stops: const [0, .56, 1],
-                  ),
-                ),
-              ),
-              _AtmosphericHaze(
-                color: widget.world.lighting.haze,
-                seed: widget.seed,
-              ),
-              for (final kind in const [
-                WorldLayerKind.distantCloud,
-                WorldLayerKind.farIsland,
-              ])
-                for (final layer in _layout.layers.where(
-                  (layer) => layer.kind == kind,
-                ))
-                  _AnimatedWorldAsset(
-                    layer: layer,
-                    progress: progress,
-                    canvasSize: size,
-                    reducedMotion: widget.reducedMotion,
-                  ),
-              _SunLighting(
-                color: widget.world.lighting.haze,
-                seed: widget.seed,
-              ),
-              for (final kind in const [
-                WorldLayerKind.midCloud,
-                WorldLayerKind.creature,
-                WorldLayerKind.nearIsland,
-              ])
-                for (final layer in _layout.layers.where(
-                  (layer) => layer.kind == kind,
-                ))
-                  _AnimatedWorldAsset(
-                    layer: layer,
-                    progress: progress,
-                    canvasSize: size,
-                    reducedMotion: widget.reducedMotion,
-                  ),
-              CustomPaint(
-                painter: _WorldParticlePainter(
-                  particles: _layout.particles,
-                  progress: progress,
-                  accent: widget.world.lighting.accent,
-                  particleSet: widget.world.particleSet,
-                  reducedMotion: widget.reducedMotion,
-                ),
-              ),
-              for (final layer in _layout.layers.where(
-                (layer) => layer.kind == WorldLayerKind.foreground,
-              ))
-                _AnimatedWorldAsset(
-                  layer: layer,
-                  progress: progress,
-                  canvasSize: size,
-                  reducedMotion: widget.reducedMotion,
-                ),
-              ?child,
-            ],
-          );
-        },
-      );
-    },
-  );
-}
-
-class _AnimatedWorldAsset extends StatelessWidget {
-  const _AnimatedWorldAsset({
-    required this.layer,
-    required this.progress,
-    required this.canvasSize,
-    required this.reducedMotion,
-  });
-
-  final WorldLayerPlacement layer;
-  final double progress;
-  final Size canvasSize;
-  final bool reducedMotion;
-
-  @override
-  Widget build(BuildContext context) {
-    final moving =
-        layer.kind == WorldLayerKind.distantCloud ||
-        layer.kind == WorldLayerKind.midCloud ||
-        layer.kind == WorldLayerKind.creature;
-    final drift = reducedMotion
-        ? 0.0
-        : moving
-        ? progress * layer.parallaxSpeed * 18
-        : math.sin(progress * math.pi * 2 + layer.phase) * .012;
-    final x = moving ? (layer.x + drift) % 1.35 - .16 : layer.x + drift;
-    final bob = reducedMotion
-        ? 0.0
-        : math.sin(progress * math.pi * 2 + layer.phase) * 7;
-    final baseWidth = switch (layer.kind) {
-      WorldLayerKind.distantCloud ||
-      WorldLayerKind.midCloud => canvasSize.width,
-      WorldLayerKind.creature => canvasSize.width * .72,
-      WorldLayerKind.farIsland => canvasSize.width * .82,
-      WorldLayerKind.nearIsland => canvasSize.width,
-      WorldLayerKind.foreground => canvasSize.width * 1.08,
-    };
-    return Positioned(
-      left: x * canvasSize.width,
-      top: layer.y * canvasSize.height + bob,
-      width: baseWidth * layer.scale,
-      child: IgnorePointer(
-        child: Opacity(
-          opacity: layer.opacity,
-          child: Image.asset(
-            layer.assetPath,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-            gaplessPlayback: true,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AtmosphericHaze extends StatelessWidget {
-  const _AtmosphericHaze({required this.color, required this.seed});
-
-  final Color color;
-  final int seed;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      gradient: RadialGradient(
-        center: Alignment(seed.isEven ? .72 : -.68, -.62),
-        radius: .7,
-        colors: [color.withValues(alpha: .28), color.withValues(alpha: 0)],
-      ),
-    ),
-  );
-}
-
-class _SunLighting extends StatelessWidget {
-  const _SunLighting({required this.color, required this.seed});
-
-  final Color color;
-  final int seed;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment(seed.isEven ? .78 : -.74, -.78),
-    child: FractionallySizedBox(
-      widthFactor: .46,
-      child: AspectRatio(
-        aspectRatio: 1,
-        child: DecoratedBox(
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      if (widget.moonlit)
+        DecoratedBox(
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [color.withValues(alpha: .3), color.withValues(alpha: 0)],
+            color: const Color(0xFF152693),
+            image: DecorationImage(
+              image: AssetImage(widget.moonlitImage),
+              fit: BoxFit.fill,
             ),
           ),
         ),
+      RepaintBoundary(
+        child: CustomPaint(
+          painter: _WorldPainter(
+            _scene,
+            smallFireflies: widget.moonlit && widget.smallFireflies,
+          ),
+        ),
       ),
-    ),
+      ?widget.child,
+    ],
   );
 }
 
-class _WorldParticlePainter extends CustomPainter {
-  const _WorldParticlePainter({
-    required this.particles,
-    required this.progress,
-    required this.accent,
-    required this.particleSet,
-    required this.reducedMotion,
-  });
+class _WorldScene extends ChangeNotifier {
+  late WorldDefinition world;
+  late DynamicWorldLayout layout;
+  int seed = 0;
+  bool reducedMotion = false;
+  bool moonlit = false;
+  double time = 0;
+  double gloom = 0;
+  ui.FragmentShader? shader;
+  final Map<String, ImageInfo> images = {};
+  ui.Image? _sky;
 
-  final List<Offset> particles;
-  final double progress;
-  final Color accent;
-  final String particleSet;
-  final bool reducedMotion;
+  void refresh() => notifyListeners();
+
+  /// Keeps the previous frame alive until the next one replaces it.
+  void retainSky(ui.Image image) {
+    _sky?.dispose();
+    _sky = image;
+  }
+
+  @override
+  void dispose() {
+    shader?.dispose();
+    _sky?.dispose();
+    for (final image in images.values) {
+      image.dispose();
+    }
+    super.dispose();
+  }
+}
+
+class _WorldPainter extends CustomPainter {
+  _WorldPainter(this.scene, {required this.smallFireflies})
+    : super(repaint: scene);
+
+  final _WorldScene scene;
+  final bool smallFireflies;
+
+  /// One sky pixel covers this many logical pixels.
+  static const _skyScale = 3.0;
+
+  Offset get _sun => Offset(scene.seed.isEven ? .82 : .16, .1);
 
   @override
   void paint(Canvas canvas, Size size) {
-    for (var index = 0; index < particles.length; index++) {
-      final particle = particles[index];
-      final drift = reducedMotion
-          ? 0.0
-          : math.sin(progress * math.pi * 2 + index) * .025;
-      final fall = reducedMotion ? 0.0 : progress * (.05 + index % 5 * .012);
-      final position = Offset(
-        ((particle.dx + drift) % 1) * size.width,
-        ((particle.dy + fall) % 1) * size.height,
-      );
-      final paint = Paint()
-        ..color =
-            (particleSet == 'fireflies' && index.isEven
-                    ? const Color(0xFFFFF18A)
-                    : accent)
-                .withValues(alpha: .32 + index % 4 * .09);
-      if (particleSet == 'petals' && index % 3 == 0) {
-        canvas.drawOval(
-          Rect.fromCenter(center: position, width: 5, height: 2.8),
-          paint,
+    if (size.isEmpty) return;
+    if (scene.moonlit) {
+      if (scene.gloom > 0) {
+        canvas.drawRect(
+          Offset.zero & size,
+          Paint()
+            ..color = const Color(
+              0xFF2A0F48,
+            ).withValues(alpha: scene.gloom * .62),
         );
+      }
+      _paintParticles(canvas, size);
+      return;
+    }
+    _paintSky(canvas, size);
+    _paintLayers(canvas, size, const {
+      WorldLayerKind.distantCloud,
+      WorldLayerKind.farIsland,
+    });
+    _paintLayers(canvas, size, const {
+      WorldLayerKind.midCloud,
+      WorldLayerKind.creature,
+      WorldLayerKind.nearIsland,
+    });
+    _paintParticles(canvas, size);
+    _paintLayers(canvas, size, const {WorldLayerKind.foreground});
+  }
+
+  void _paintSky(Canvas canvas, Size size) {
+    final light = scene.world.lighting;
+    final shader = scene.shader;
+    if (shader == null) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [light.skyTop, light.skyMiddle, light.skyBottom],
+            stops: const [0, .56, 1],
+          ).createShader(Offset.zero & size),
+      );
+      return;
+    }
+    final width = (size.width / _skyScale).ceil();
+    final height = (size.height / _skyScale).ceil();
+    var index = 0;
+    void value(double number) => shader.setFloat(index++, number);
+    void color(Color color) {
+      value(color.r);
+      value(color.g);
+      value(color.b);
+    }
+
+    value(width.toDouble());
+    value(height.toDouble());
+    value(scene.time + scene.seed % 97);
+    color(light.skyTop);
+    color(light.skyMiddle);
+    color(light.skyBottom);
+    color(light.haze);
+    value(_sun.dx);
+    value(_sun.dy);
+    value(scene.gloom);
+
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawRect(
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      Paint()..shader = shader,
+    );
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    scene.retainSky(image);
+  }
+
+  void _paintLayers(Canvas canvas, Size size, Set<WorldLayerKind> kinds) {
+    final time = scene.reducedMotion ? 0.0 : scene.time;
+    for (final layer in scene.layout.layers) {
+      if (!kinds.contains(layer.kind)) continue;
+      final image = scene.images[layer.assetPath]?.image;
+      if (image == null) continue;
+      final moving =
+          layer.kind == WorldLayerKind.distantCloud ||
+          layer.kind == WorldLayerKind.midCloud ||
+          layer.kind == WorldLayerKind.creature;
+      final sway = math.sin(time * .5 + layer.phase);
+      final width =
+          layer.scale *
+          size.width *
+          switch (layer.kind) {
+            WorldLayerKind.distantCloud || WorldLayerKind.midCloud => 1.0,
+            WorldLayerKind.creature => .72,
+            WorldLayerKind.farIsland => .82,
+            WorldLayerKind.nearIsland => 1.0,
+            WorldLayerKind.foreground => 1.08,
+          };
+      final height = width * image.height / image.width;
+      // Drifting layers leave the screen completely before they wrap.
+      final span = size.width + width;
+      final left = moving
+          ? (layer.x * span + time * layer.parallaxSpeed * size.width * .55) %
+                    span -
+                width
+          : layer.x * size.width + sway * size.width * .012;
+      canvas.drawImageRect(
+        image,
+        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+        Rect.fromLTWH(left, layer.y * size.height + sway * 7, width, height),
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..color = Color.fromRGBO(255, 255, 255, layer.opacity)
+          ..colorFilter = scene.gloom < .02
+              ? null
+              : ColorFilter.mode(
+                  Color.fromRGBO(58, 40, 98, scene.gloom * .55),
+                  BlendMode.srcATop,
+                ),
+      );
+    }
+  }
+
+  void _paintParticles(Canvas canvas, Size size) {
+    final time = scene.reducedMotion ? 0.0 : scene.time;
+    final set = scene.moonlit ? 'fireflies' : scene.world.particleSet;
+    final accent = scene.world.lighting.accent;
+    final glowing = set == 'fireflies' || set == 'crystalDust';
+    for (var index = 0; index < scene.layout.particles.length; index++) {
+      final seed = scene.layout.particles[index];
+      final direction = glowing ? -1 : 1;
+      final x = (seed.dx + math.sin(time * .32 + index) * .035) % 1;
+      final y = (seed.dy + direction * time * (.006 + index % 5 * .002)) % 1;
+      final center = Offset(x * size.width, y * size.height);
+      final twinkle = .55 + .45 * math.sin(time * 1.8 + index * 2.1);
+      final radius = smallFireflies
+          ? .9 + index % 3 * .57
+          : 1.6 + index % 3 * .9;
+      if (glowing) {
+        final color = set == 'fireflies' ? const Color(0xFFFFF18A) : accent;
+        canvas.drawCircle(
+          center,
+          radius * 4.5,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..shader = ui.Gradient.radial(center, radius * 4.5, [
+              color.withValues(alpha: .55 * twinkle),
+              color.withValues(alpha: 0),
+            ]),
+        );
+        canvas.drawCircle(
+          center,
+          radius * .7,
+          Paint()..color = Colors.white.withValues(alpha: twinkle),
+        );
+      } else if (set == 'petals' && index.isEven) {
+        canvas
+          ..save()
+          ..translate(center.dx, center.dy)
+          ..rotate(time * .5 + index)
+          ..drawOval(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: radius * 4.4,
+              height: radius * 2.4 * (.4 + twinkle * .6),
+            ),
+            Paint()..color = const Color(0xC9FFB7C8),
+          )
+          ..restore();
       } else {
-        canvas.drawCircle(position, 1.2 + index % 3 * .65, paint);
+        canvas.drawCircle(
+          center,
+          radius,
+          Paint()
+            ..color = Color.lerp(
+              Colors.white,
+              scene.world.lighting.haze,
+              .5,
+            )!.withValues(alpha: .3 + .5 * twinkle),
+        );
       }
     }
   }
 
   @override
-  bool shouldRepaint(_WorldParticlePainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.particles != particles ||
-      oldDelegate.accent != accent;
+  bool shouldRepaint(_WorldPainter oldDelegate) =>
+      oldDelegate.scene != scene ||
+      oldDelegate.smallFireflies != smallFireflies;
 }

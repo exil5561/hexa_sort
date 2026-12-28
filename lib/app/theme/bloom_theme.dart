@@ -28,6 +28,8 @@ abstract final class BloomTheme {
     useMaterial3: true,
     brightness: Brightness.light,
     fontFamily: 'NotoSans',
+    // Also covers plain text styles that only inherit the family.
+    fontFamilyFallback: _fontFallbacks,
     colorScheme: ColorScheme.fromSeed(
       seedColor: BloomColors.mint,
       primary: BloomColors.deepMint,

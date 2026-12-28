@@ -20,7 +20,7 @@ void main() {
         level: first.byNumber(level).seed,
     };
     final payload = repository.loadGeneratedLevels();
-    expect(payload['schemaVersion'], 7);
+    expect(payload['schemaVersion'], 8);
     expect((payload['levels'] as List<dynamic>).length, 25);
 
     final second = await LevelCatalog.load(

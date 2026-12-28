@@ -13,6 +13,9 @@ class TrayGenerator {
 
   final LevelDefinition level;
   final int generationSeed;
+
+  /// Lets a shuffle skip the authored opening instead of repeating it.
+  void skipAuthored() => _sequenceIndex = level.traySequence.length;
   int _sequenceIndex = 0;
   int _generatedIndex = 0;
   int _planningTileId = 0;

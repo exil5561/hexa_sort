@@ -1,18 +1,24 @@
 import 'dart:async';
-import 'dart:ui';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
-import 'package:flame/effects.dart';
 import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../core/audio/audio_manager.dart';
 import '../../../core/haptics/haptic_manager.dart';
+import '../domain/board_state.dart';
 import '../domain/hex_coordinate.dart';
 import '../domain/merge_operation.dart';
 import '../domain/tile_model.dart';
 import '../services/balance_simulator.dart';
 import '../services/game_session_controller.dart';
 import 'components/bloom_board_component.dart';
+import 'components/gloom_boss_component.dart';
+import 'components/koi_pond_component.dart';
 import 'components/tray_piece_component.dart';
+import 'rendering/board_skin.dart';
+import 'rendering/tile_art.dart';
 
 const _phase6QaMode = bool.fromEnvironment('PHASE6_QA_UNLOCK');
 
@@ -23,63 +29,142 @@ class HexaBloomGame extends FlameGame {
     required this.haptics,
     required this.reducedMotion,
     required this.onSessionSettled,
-  });
+    required this.onBoosterUsed,
+    required BoardInsets insets,
+    this.worldId = 'seed_garden',
+    this.highContrast = false,
+    double pixelRatio = 2,
+  }) : _insets = insets,
+       art = TileArt(
+         pixelRatio: pixelRatio.clamp(1.5, 3),
+         highContrast: highContrast,
+       );
 
   final GameSessionController session;
   final AudioManager audio;
   final HapticManager haptics;
   final bool reducedMotion;
+  final bool highContrast;
+  final String worldId;
+  final TileArt art;
   final VoidCallback onSessionSettled;
+
+  /// Reports a booster only once it has really been spent on the board.
+  final void Function(BoosterType type) onBoosterUsed;
+
+  /// The booster that is waiting for the player to pick a target.
+  final ValueNotifier<BoosterType?> targeting = ValueNotifier(null);
+
+  /// How much colour the Gloom currently drains from the sky, 0 to 1.
+  final ValueNotifier<double> gloom = ValueNotifier(0);
+
+  BoardInsets _insets;
   late final BloomBoardComponent board;
+  KoiPondComponent? pond;
+  bool get hasPond => session.level.number == 2 || worldId == 'crystal_lake';
+  GloomBossComponent? _boss;
   HexCoordinate? _hovered;
   bool _resolving = false;
   bool debugPauseChains = false;
   Completer<void>? _debugStepCompleter;
 
-  bool get _effectiveReducedMotion => reducedMotion || _phase6QaMode;
+  /// Tray slot of every visible stack, so the others stay put after a drop.
+  Map<String, int> _slots = {};
+
+  bool get effectiveReducedMotion => reducedMotion || _phase6QaMode;
 
   bool get canDrag =>
       !_resolving &&
+      targeting.value == null &&
       !session.inputLocked &&
       session.status == GameSessionStatus.playing;
 
+  set insets(BoardInsets value) {
+    _insets = value;
+    if (isLoaded) _relayout();
+  }
+
   @override
-  Color backgroundColor() => const Color(0x00000000);
+  ui.Color backgroundColor() => const ui.Color(0x00000000);
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
     board = BloomBoardComponent(
       initialState: session.board,
-      reducedMotion: _effectiveReducedMotion,
+      reducedMotion: effectiveReducedMotion,
+      art: art,
+      skin: BoardSkin.forWorld(hasPond ? 'crystal_lake' : worldId),
+      colors: session.level.availableColors,
+      insets: () => _insets,
+      goalPoint: _goalPoint,
+      onCellTapped: _targetCell,
     );
+    if (hasPond) {
+      add(
+        pond = KoiPondComponent(
+          board: board,
+          level: session.level.number,
+          reducedMotion: effectiveReducedMotion,
+          gloom: gloom,
+        ),
+      );
+    }
     add(board);
-    board.layoutFor(size);
-    _layoutTray();
+    if (session.level.isBoss) {
+      add(_boss = GloomBossComponent(reducedMotion: effectiveReducedMotion));
+    }
+    _relayout();
+    _updateGloom();
   }
 
   @override
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
-    if (isLoaded) {
-      board.layoutFor(size);
-      _layoutTray();
-    }
+    if (isLoaded) _relayout();
   }
 
-  void beginDrag(TrayPieceComponent piece) {
-    board.setDrag(active: true);
+  @override
+  void onRemove() {
+    art.dispose();
+    super.onRemove();
+  }
+
+  void _relayout() {
+    if (size.x <= 0 || size.y <= 0) return;
+    art.prepare(session.level.availableColors, TrayPieceComponent.radius);
+    board.layoutFor(size);
+    pond?.layoutFor(size);
+    _boss?.position = Vector2(size.x / 2, _insets.top + _insets.boss * .52);
+    _layoutTray();
+  }
+
+  ui.Offset _goalPoint() =>
+      _boss?.position.toOffset() ?? ui.Offset(size.x / 2, _insets.top - 26);
+
+  void _updateGloom() {
+    final cells = session.board.gloomCells.length;
+    final boss = session.level.isBoss
+        ? .2 + .5 * (1 - session.objectiveProgress)
+        : 0.0;
+    gloom.value = session.status == GameSessionStatus.won
+        ? 0
+        : math.min(.8, boss + cells * .07);
+  }
+
+  void beginDrag(TrayPieceComponent component) {
+    board.setDrag(active: true, stack: component.piece.stack);
     audio.sfx('pickup', volume: .48);
   }
 
-  void updateDrag(Vector2 position) {
+  void updateDrag(TrayPieceComponent component, Vector2 position) {
     final next = board.coordinateAt(position, session.board);
     if (next != _hovered && next != null) {
       haptics.selection();
-      audio.sfx('hover', volume: .28);
+      audio.sfx('hover', volume: .2);
     }
     _hovered = next;
-    board.setDrag(active: true, coordinate: next);
+    board.setDrag(active: true, coordinate: next, stack: component.piece.stack);
   }
 
   Future<void> dropPiece(TrayPieceComponent component) async {
@@ -88,8 +173,8 @@ class HexaBloomGame extends FlameGame {
     _hovered = null;
     if (coordinate == null ||
         !session.canPlacePiece(component.piece, coordinate)) {
-      await audio.sfx('invalid', volume: .45);
-      await haptics.invalid();
+      unawaited(audio.sfx('invalid', volume: .45));
+      unawaited(haptics.invalid());
       await component.returnHome();
       return;
     }
@@ -101,51 +186,191 @@ class HexaBloomGame extends FlameGame {
     _resolving = true;
     await component.snapTo(
       board.centerOf(coordinate),
-      duration: _effectiveReducedMotion ? .06 : .2,
+      duration: effectiveReducedMotion ? .05 : .11,
     );
     component.removeFromParent();
-    await audio.sfx('place');
-    await haptics.placement();
-    board.setSnapshot(outcome.placedSnapshot!);
-    _layoutTray();
+    unawaited(audio.sfx('place'));
+    unawaited(haptics.placement());
+    board
+      ..setSnapshot(outcome.placedSnapshot!)
+      ..pulse(coordinate);
+    await _resolve(outcome);
+  }
+
+  /// Plays an outcome, then hands the settled board back to the session.
+  Future<void> _resolve(PlacementOutcome outcome) async {
+    _resolving = true;
+    var merges = 0;
     await board.animateResolution(
       outcome.resolution!,
+      events: outcome.events,
       beforeOperation: _waitForDebugStep,
-      onOperation: (operation) async {
+      onOperation: (operation, bloomIndex) async {
         if (operation is TransferOperation) {
-          await audio.sfx('merge', volume: .52);
-        } else if (operation is ClearOperation) {
-          await audio.sfx('clear');
-          await haptics.clear();
-          camera.viewfinder.add(
-            ScaleEffect.by(
-              Vector2.all(1.018),
-              EffectController(
-                duration: _effectiveReducedMotion ? .04 : .11,
-                alternate: true,
-              ),
-            ),
-          );
+          merges = math.min(merges + 1, 6);
+          await audio.sfx('merge_$merges', volume: .5);
+        } else if (operation is ClearOperation && !effectiveReducedMotion) {
+          await audio.sfx('merge', volume: .36);
+        }
+      },
+      onBurst: (bloomIndex) {
+        unawaited(audio.sfx(bloomIndex > 1 ? 'chain' : 'clear', volume: .75));
+        unawaited(haptics.clear());
+        _strikeBoss(outcome, bloomIndex);
+      },
+      onEvent: (event) {
+        switch (event.type) {
+          case BoardEventType.stoneBroken:
+            unawaited(audio.sfx('break', volume: .62));
+          case BoardEventType.stoneCracked:
+            unawaited(audio.sfx('crack', volume: .6));
+          case BoardEventType.gloomSpread:
+            unawaited(audio.sfx('gloom', volume: .6));
+            unawaited(haptics.placement());
+          case BoardEventType.gloomCleared:
+            unawaited(audio.sfx('reward', volume: .45));
         }
       },
     );
     board.setSnapshot(outcome.finalSnapshot!);
     session.completeResolution(outcome);
+    if (session.combo >= 3) pond?.celebrate();
+    _boss?.health = 1 - session.objectiveProgress;
+    _updateGloom();
     _layoutTray();
     _resolving = false;
     if (session.status == GameSessionStatus.won) {
-      await audio.sfx('win');
-      await haptics.victory();
+      unawaited(audio.sfx('win'));
+      unawaited(haptics.victory());
+      _celebrate();
+      await Future<void>.delayed(
+        Duration(milliseconds: effectiveReducedMotion ? 80 : 900),
+      );
     } else if (session.status == GameSessionStatus.failed) {
-      await audio.sfx('fail');
+      unawaited(audio.sfx('fail'));
+      await Future<void>.delayed(const Duration(milliseconds: 450));
     }
     onSessionSettled();
+  }
+
+  void _strikeBoss(PlacementOutcome outcome, int bloomIndex) {
+    final boss = _boss;
+    if (boss == null) return;
+    final target = session.level.primaryObjective.target;
+    final cleared =
+        session.clearedTiles + bloomIndex * session.level.clearThreshold;
+    boss.strike(1 - cleared / target);
+  }
+
+  void _celebrate() {
+    final colors = session.level.availableColors;
+    for (var i = 0; i < 9; i++) {
+      board.effects.puff(
+        ui.Offset(size.x * (i + 1) / 10, size.y * (.3 + (i % 3) * .1)),
+        ui.Color(colors[i % colors.length].argb),
+        34,
+        count: 12,
+      );
+    }
+  }
+
+  /// Finger path of a good move, for the first-level demonstration.
+  (ui.Offset, ui.Offset)? suggestedMove() {
+    if (!isLoaded || _resolving) return null;
+    final move = const BalanceSimulator().chooseMove(
+      session,
+      BalancePlayStyle.strategic,
+      decisionSeed: session.generationSeed,
+      playerSkill: 1,
+    );
+    if (move == null) return null;
+    final pieces = children.whereType<TrayPieceComponent>().where(
+      (component) => component.piece.id == move.pieceId,
+    );
+    if (pieces.isEmpty) return null;
+    return (
+      pieces.first.home.toOffset(),
+      // Where the finger ends up: the stack floats above it.
+      board.centerOf(move.coordinate).toOffset() +
+          const ui.Offset(0, TrayPieceComponent.fingerLift),
+    );
   }
 
   void cancelDrag(TrayPieceComponent component) {
     board.setDrag(active: false);
     _hovered = null;
     component.returnHome();
+  }
+
+  /// Arms a targeted booster, or puts it away when it is already armed.
+  void toggleTargeting(BoosterType type) {
+    if (targeting.value == type) return cancelTargeting();
+    if (_resolving || session.inputLocked) return;
+    targeting.value = type;
+    board.targetFilter = type == BoosterType.brush
+        ? session.canBrush
+        : session.canHammer;
+    unawaited(audio.sfx('pickup', volume: .5));
+  }
+
+  void cancelTargeting() {
+    targeting.value = null;
+    board.targetFilter = null;
+  }
+
+  Future<void> _targetCell(HexCoordinate coordinate) async {
+    final type = targeting.value;
+    if (type == null) return;
+    if (type == BoosterType.hammer) {
+      if (!session.useHammer(coordinate)) return;
+      cancelTargeting();
+      onBoosterUsed(type);
+      final center = board.centerOf(coordinate).toOffset();
+      board
+        ..setSnapshot(session.board)
+        ..effects.burst(
+          center,
+          const ui.Color(0xFFFFE08A),
+          board.cellRadius * 2,
+        )
+        ..effects.puff(
+          center,
+          const ui.Color(0xFFFFC86B),
+          board.cellRadius,
+          count: 18,
+        );
+      _updateGloom();
+      unawaited(audio.sfx('hammer'));
+      unawaited(haptics.clear());
+      return;
+    }
+    final outcome = session.useBrush(coordinate);
+    if (!outcome.accepted) return;
+    cancelTargeting();
+    onBoosterUsed(type);
+    unawaited(audio.sfx('brush', volume: .6));
+    board
+      ..setSnapshot(outcome.placedSnapshot!)
+      ..pulse(coordinate);
+    await _resolve(outcome);
+  }
+
+  bool useShuffle() {
+    if (!canDrag || !session.useShuffle()) return false;
+    onBoosterUsed(BoosterType.shuffle);
+    unawaited(audio.sfx('shuffle', volume: .6));
+    _layoutTray();
+    return true;
+  }
+
+  /// Spends the second chance after a full board.
+  bool continueRun() {
+    if (!session.continueAfterFailure()) return false;
+    board.setSnapshot(session.board);
+    unawaited(audio.sfx('reward'));
+    _updateGloom();
+    _layoutTray();
+    return true;
   }
 
   void setDebugPauseChains(bool value) {
@@ -200,7 +425,7 @@ class HexaBloomGame extends FlameGame {
       );
       _hovered = move.coordinate;
       await dropPiece(component);
-      if (!_effectiveReducedMotion) {
+      if (!effectiveReducedMotion) {
         await Future<void>.delayed(const Duration(milliseconds: 90));
       }
     }
@@ -217,13 +442,30 @@ class HexaBloomGame extends FlameGame {
     for (final component in children.whereType<TrayPieceComponent>().toList()) {
       component.removeFromParent();
     }
-    final xPositions = [size.x * .25, size.x * .5, size.x * .75];
-    final y = size.y - 143;
-    for (var index = 0; index < session.tray.length; index++) {
+    final rect = board.trayRect(size);
+    final known = _slots;
+    _slots = {
+      for (final piece in session.tray)
+        if (known.containsKey(piece.id)) piece.id: known[piece.id]!,
+    };
+    for (final piece in session.tray) {
+      final fresh = !_slots.containsKey(piece.id);
+      final slot = _slots.putIfAbsent(piece.id, () {
+        final taken = _slots.values.toSet();
+        return [
+          0,
+          1,
+          2,
+        ].firstWhere((slot) => !taken.contains(slot), orElse: () => 2);
+      });
       add(
         TrayPieceComponent(
-          piece: session.tray[index],
-          home: Vector2(xPositions[index], y),
+          piece: piece,
+          home: Vector2(
+            rect.left + rect.width * (slot + .5) / 3,
+            rect.bottom - 42,
+          ),
+          entranceDelay: fresh ? slot * .08 : null,
         ),
       );
     }

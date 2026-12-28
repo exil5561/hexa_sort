@@ -1,20 +1,39 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/app.dart';
 import '../../../app/theme/bloom_theme.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../../shared/graphics/gloom_painter.dart';
+import '../../../shared/widgets/bloom_button.dart';
+import '../../../shared/widgets/bloom_ui.dart';
 import '../../../shared/widgets/dynamic_world_background.dart';
+import '../../../shared/widgets/pip_mascot.dart';
 import '../../gameplay/data/level_catalog.dart';
 import '../../gameplay/domain/level_definition.dart';
+import '../../gameplay/presentation/game_hud.dart';
 import '../../gameplay/presentation/game_screen.dart';
 import '../../progression/application/progress_controller.dart';
 import '../../settings/application/settings_controller.dart';
 import '../../worlds/domain/world_definition.dart';
+import 'generation_timeline.dart';
 
 const _phase6QaUnlock = bool.fromEnvironment('PHASE6_QA_UNLOCK');
+
+const _segmentHeight = 134.0;
+const _gateHeight = 250.0;
+const _listPadding = 60.0;
+
+bool _hasGate(int level) => level > 1 && (level - 1) % 25 == 0;
+double _extentOf(int level) =>
+    _segmentHeight + (_hasGate(level) ? _gateHeight : 0);
+
+/// Horizontal position of the path, -1 to 1, for any point of the journey.
+double _pathX(double level) =>
+    math.sin(level * 1.05) * .52 + math.sin(level * .43 + 1) * .16;
 
 class LevelMapScreen extends ConsumerStatefulWidget {
   const LevelMapScreen({required this.catalog, super.key});
@@ -26,12 +45,15 @@ class LevelMapScreen extends ConsumerStatefulWidget {
 }
 
 class _LevelMapScreenState extends ConsumerState<LevelMapScreen> {
-  late final ScrollController _scrollController;
+  final ScrollController _scroll = ScrollController();
+  late WorldDefinition _visibleWorld = widget.catalog.worldForLevel(
+    ref.read(progressProvider).currentLevel,
+  );
 
   @override
   void initState() {
     super.initState();
-    _scrollController = ScrollController()..addListener(_onScroll);
+    _scroll.addListener(_onScroll);
     widget.catalog.addListener(_catalogChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _focusCurrentLevel());
   }
@@ -39,9 +61,7 @@ class _LevelMapScreenState extends ConsumerState<LevelMapScreen> {
   @override
   void dispose() {
     widget.catalog.removeListener(_catalogChanged);
-    _scrollController
-      ..removeListener(_onScroll)
-      ..dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -50,83 +70,137 @@ class _LevelMapScreenState extends ConsumerState<LevelMapScreen> {
   }
 
   void _focusCurrentLevel() {
-    if (!_scrollController.hasClients) return;
+    if (!_scroll.hasClients) return;
     final current = ref.read(progressProvider).currentLevel;
-    final offset = ((current - 1) * 146.0).clamp(
-      0.0,
-      _scrollController.position.maxScrollExtent,
+    var offset = 0.0;
+    var total = _listPadding * 2;
+    for (
+      var level = 1;
+      level <= widget.catalog.highestGeneratedLevel;
+      level++
+    ) {
+      if (level < current) offset += _extentOf(level);
+      total += _extentOf(level);
+    }
+    // The list only estimates its length until the end has been on screen, so
+    // maxScrollExtent is too short for a jump past several gates.
+    final viewport = _scroll.position.viewportDimension;
+    _scroll.jumpTo(
+      (offset - viewport * .38).clamp(0.0, math.max(0.0, total - viewport)),
     );
-    _scrollController.jumpTo(offset);
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients || widget.catalog.isGenerating) return;
-    final position = _scrollController.position;
-    if (position.userScrollDirection == ScrollDirection.idle) return;
-    if (position.pixels < position.maxScrollExtent - 650) return;
-    final repository = ref.read(saveGameRepositoryProvider);
+    final position = _scroll.position;
+    // Follow the level in the middle of the screen with the scenery.
+    var remaining = position.pixels + position.viewportDimension * .45;
+    var level = 1;
+    while (remaining > _extentOf(level) &&
+        level < widget.catalog.highestGeneratedLevel) {
+      remaining -= _extentOf(level);
+      level++;
+    }
+    final world = widget.catalog.worldForLevel(level);
+    if (world.id != _visibleWorld.id) setState(() => _visibleWorld = world);
+
+    // The story ships complete; only the endless part grows on demand.
+    final ahead =
+        widget.catalog.highestGeneratedLevel -
+        ref.read(progressProvider).currentLevel;
+    if (ahead > 12 ||
+        widget.catalog.isGenerating ||
+        position.pixels < position.maxScrollExtent - 650) {
+      return;
+    }
     widget.catalog.ensureGeneratedThrough(
-      widget.catalog.highestGeneratedLevel + 15,
-      history: repository.loadExperience(),
+      widget.catalog.highestGeneratedLevel + 10,
+      history: ref.read(saveGameRepositoryProvider).loadExperience(),
     );
+  }
+
+  Future<void> _openLevel(LevelDefinition level, int stars) async {
+    ref.read(audioManagerProvider).sfx('tap');
+    final play = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _LevelSheet(level: level, stars: stars),
+    );
+    if (play != true || !mounted) return;
+    await Navigator.pushNamed(
+      context,
+      GameScreen.routeName,
+      arguments: level.number,
+    );
+    if (mounted) ref.read(audioManagerProvider).playMusic('home');
   }
 
   @override
   Widget build(BuildContext context) {
     final progress = ref.watch(progressProvider);
     final settings = ref.watch(settingsProvider);
-    final currentWorld = widget.catalog.worldForLevel(progress.currentLevel);
+    final totalStars = progress.stars.values.fold(
+      0,
+      (sum, value) => sum + value,
+    );
     return Scaffold(
-      body: DynamicWorldBackground(
-        world: currentWorld,
-        seed: progress.currentLevel * 101,
-        reducedMotion: settings.reducedMotion,
-        progressionStage: progress.homeGardenStage,
-        child: SafeArea(
-          child: Column(
-            children: [
-              _MapHeader(
-                worldName: currentWorld.name,
-                currency: progress.currency,
-                generatedThrough: widget.catalog.highestGeneratedLevel,
-                generating: widget.catalog.isGenerating,
-                onBack: () => Navigator.pop(context),
-                onTimeline: _showGenerationTimeline,
-              ),
-              Expanded(
-                child: ListView.builder(
-                  controller: _scrollController,
-                  reverse: true,
-                  padding: const EdgeInsets.fromLTRB(18, 72, 18, 118),
-                  itemCount: widget.catalog.highestGeneratedLevel,
-                  itemBuilder: (context, index) {
-                    final number = index + 1;
-                    final level = widget.catalog.byNumber(number);
-                    final unlocked =
-                        number <= progress.currentLevel ||
-                        progress.completedLevels.contains(number) ||
-                        _phase6QaUnlock;
-                    return _RouteSegment(
-                      level: level,
-                      world: widget.catalog.worldForLevel(number),
-                      unlocked: unlocked,
-                      current: number == progress.currentLevel,
-                      completed: progress.completedLevels.contains(number),
-                      stars: progress.stars[number] ?? 0,
-                      onTap: unlocked
-                          ? () => Navigator.pushNamed(
-                              context,
-                              GameScreen.routeName,
-                              arguments: number,
-                            )
-                          : null,
-                    );
-                  },
-                ),
-              ),
-            ],
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 700),
+            child: DynamicWorldBackground(
+              key: ValueKey(_visibleWorld.id),
+              world: _visibleWorld,
+              seed: _visibleWorld.firstLevel * 101,
+              reducedMotion: settings.reducedMotion,
+              progressionStage: 1,
+            ),
           ),
-        ),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                _MapHeader(
+                  worldName: context.l10n.worldName(_visibleWorld.id),
+                  stars: totalStars,
+                  currency: progress.currency,
+                  onBack: () => Navigator.pop(context),
+                  onTimeline: kDebugMode ? _showGenerationTimeline : null,
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    controller: _scroll,
+                    reverse: true,
+                    padding: const EdgeInsets.symmetric(vertical: _listPadding),
+                    itemCount: widget.catalog.highestGeneratedLevel,
+                    // Exact extents keep the jump to the current level right.
+                    itemExtentBuilder: (index, _) => _extentOf(index + 1),
+                    itemBuilder: (context, index) {
+                      final number = index + 1;
+                      final level = widget.catalog.byNumber(number);
+                      final unlocked =
+                          number <= progress.currentLevel ||
+                          progress.completedLevels.contains(number) ||
+                          _phase6QaUnlock;
+                      final stars = progress.stars[number] ?? 0;
+                      return _RouteSegment(
+                        level: level,
+                        world: widget.catalog.worldForLevel(number),
+                        unlocked: unlocked,
+                        current: number == progress.currentLevel,
+                        completed: progress.completedLevels.contains(number),
+                        stars: stars,
+                        reducedMotion: settings.reducedMotion,
+                        progressLevel: progress.currentLevel,
+                        onTap: unlocked ? () => _openLevel(level, stars) : null,
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -136,7 +210,7 @@ class _LevelMapScreenState extends ConsumerState<LevelMapScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _GenerationTimeline(catalog: widget.catalog),
+      builder: (context) => GenerationTimeline(catalog: widget.catalog),
     );
   }
 }
@@ -144,58 +218,51 @@ class _LevelMapScreenState extends ConsumerState<LevelMapScreen> {
 class _MapHeader extends StatelessWidget {
   const _MapHeader({
     required this.worldName,
+    required this.stars,
     required this.currency,
-    required this.generatedThrough,
-    required this.generating,
     required this.onBack,
     required this.onTimeline,
   });
 
   final String worldName;
+  final int stars;
   final int currency;
-  final int generatedThrough;
-  final bool generating;
   final VoidCallback onBack;
-  final VoidCallback onTimeline;
+  final VoidCallback? onTimeline;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(10, 8, 12, 5),
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
     child: Row(
       children: [
-        IconButton.filledTonal(
+        BloomIconButton(
+          icon: Icons.arrow_back_rounded,
           tooltip: context.l10n.backToHome,
           onPressed: onBack,
-          icon: const Icon(Icons.arrow_back_rounded),
         ),
-        const SizedBox(width: 10),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: GestureDetector(
+            onLongPress: onTimeline,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: BloomTitle(worldName, size: 25),
+            ),
+          ),
+        ),
+        GlassPanel(
+          radius: 24,
+          padding: const EdgeInsetsDirectional.fromSTEB(8, 7, 13, 7),
+          child: Row(
             children: [
-              Text(worldName, style: Theme.of(context).textTheme.titleLarge),
+              const StarIcon(size: 26),
+              const SizedBox(width: 5),
               Text(
-                generating
-                    ? 'Growing the path…'
-                    : 'Path ready through Level $generatedThrough',
-                style: const TextStyle(
-                  color: BloomColors.deepMint,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
+                context.formatGameNumber(stars),
+                style: Theme.of(context).textTheme.titleLarge,
               ),
             ],
           ),
         ),
-        IconButton.filledTonal(
-          tooltip: 'Experience timeline',
-          onPressed: onTimeline,
-          icon: const Icon(Icons.timeline_rounded),
-        ),
-        const SizedBox(width: 8),
-        const Icon(Icons.local_florist_rounded, color: BloomColors.coral),
-        const SizedBox(width: 4),
-        Text('$currency', style: Theme.of(context).textTheme.titleLarge),
       ],
     ),
   );
@@ -209,6 +276,8 @@ class _RouteSegment extends StatelessWidget {
     required this.current,
     required this.completed,
     required this.stars,
+    required this.reducedMotion,
+    required this.progressLevel,
     required this.onTap,
   });
 
@@ -218,398 +287,438 @@ class _RouteSegment extends StatelessWidget {
   final bool current;
   final bool completed;
   final int stars;
+  final bool reducedMotion;
+  final int progressLevel;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final number = level.number;
-    final phase = (number - 1) % 6;
-    final horizontal = math.sin(phase / 6 * math.pi * 2) * .66;
-    final isBoss = level.debugMetadata['isBoss'] == true || number % 25 == 0;
-    final reward = level.debugMetadata['isRewardLevel'] == true;
-    final purpose = level.debugMetadata['purpose'] as String? ?? 'story';
-    final isWorldGate = number > 1 && (number - 1) % 25 == 0;
-    return SizedBox(
-      height: isWorldGate ? 196 : 146,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          CustomPaint(painter: _VinePathPainter(horizontal: horizontal)),
-          if (isWorldGate)
-            Align(
-              alignment: const Alignment(0, -.92),
-              child: _WorldGateBanner(
-                name: world.name,
-                asset: 'assets/images/worlds/common/world_gate.png',
+    final gate = _hasGate(number);
+    final x = _pathX(number.toDouble());
+    // The list runs upwards, so a gate sits below the first level it opens.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: SizedBox(
+        height: _extentOf(number),
+        child: Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            CustomPaint(
+              painter: _PathPainter(
+                level: number,
+                walked: progressLevel,
+                accent: world.lighting.accent,
               ),
             ),
-          Align(
-            alignment: Alignment(horizontal, isWorldGate ? .48 : 0),
-            child: _MapIslandNode(
-              number: number,
-              title: isBoss ? 'Ancient Bloom' : _purposeLabel(purpose),
-              islandAsset: world.farIslandSet.first,
-              unlocked: unlocked,
-              current: current,
-              completed: completed,
-              stars: stars,
-              boss: isBoss,
-              reward: reward,
-              onTap: onTap,
+            if (gate)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: _gateHeight,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Transform.translate(
+                    // The road runs through the arch.
+                    offset: Offset(
+                      _pathX(number - .3) *
+                          (constraints.maxWidth - _nodeWidth) /
+                          2,
+                      0,
+                    ),
+                    child: _WorldGate(
+                      chapter: (number - 1) ~/ 25 + 1,
+                      name: context.l10n.worldName(world.id),
+                      open: progressLevel >= number,
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: _segmentHeight,
+              child: Align(
+                alignment: Alignment(x, 0),
+                child: _LevelNode(
+                  level: level,
+                  islandAsset: world.farIslandSet.first,
+                  unlocked: unlocked,
+                  current: current,
+                  completed: completed,
+                  stars: stars,
+                  reducedMotion: reducedMotion,
+                  onTap: onTap,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
-
-  String _purposeLabel(String purpose) => switch (purpose) {
-    'introduce' => 'New Bloom',
-    'reward' || 'celebrate' => 'Garden Gift',
-    'relax' => 'Breezy Bloom',
-    'surprise' => 'Secret Garden',
-    'challenge' || 'master' => 'Bloom Challenge',
-    _ => 'Bloom Path',
-  };
 }
 
-class _MapIslandNode extends StatelessWidget {
-  const _MapIslandNode({
-    required this.number,
-    required this.title,
+const _nodeWidth = 132.0;
+
+/// One stretch of a single continuous road through every level.
+class _PathPainter extends CustomPainter {
+  const _PathPainter({
+    required this.level,
+    required this.walked,
+    required this.accent,
+  });
+
+  final int level;
+  final int walked;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const nodeY = _segmentHeight / 2;
+    Offset at(double t) {
+      // t runs from -.5 at the lower edge to .5 at the upper edge.
+      final y = t >= 0
+          ? nodeY * (1 - t * 2)
+          : nodeY + (size.height - nodeY) * (-t * 2);
+      final x =
+          size.width / 2 + _pathX(level + t) * (size.width - _nodeWidth) / 2;
+      return Offset(x, y);
+    }
+
+    Path stretch(double from, double to) {
+      final path = Path();
+      const steps = 14;
+      for (var i = 0; i <= steps; i++) {
+        final point = at(from + (to - from) * i / steps);
+        i == 0
+            ? path.moveTo(point.dx, point.dy)
+            : path.lineTo(point.dx, point.dy);
+      }
+      return path;
+    }
+
+    void draw(double from, double to, bool open) {
+      final path = stretch(from, to);
+      Paint line(double width, Color color) => Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.butt
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = width
+        ..color = color;
+      canvas
+        ..drawPath(
+          path.shift(const Offset(0, 5)),
+          line(28, const Color(0x33203468)),
+        )
+        ..drawPath(
+          path,
+          line(28, open ? const Color(0xFFFFFFFF) : const Color(0xB8E6E9F5)),
+        )
+        ..drawPath(
+          path,
+          line(20, open ? const Color(0xFFFFD98A) : const Color(0xB8C2C9DE)),
+        );
+      final metric = path.computeMetrics().first;
+      final dot = Paint()
+        ..color = open ? const Color(0xFFFFF6DA) : const Color(0x99F4F6FF);
+      const gap = 17.0;
+      for (var d = gap / 2; d < metric.length; d += gap) {
+        final tangent = metric.getTangentForOffset(d)!;
+        canvas
+          ..save()
+          ..translate(tangent.position.dx, tangent.position.dy)
+          ..rotate(-tangent.angle)
+          ..drawRRect(
+            RRect.fromRectAndRadius(
+              const Rect.fromLTWH(-4.5, -2.2, 9, 4.4),
+              const Radius.circular(3),
+            ),
+            dot,
+          )
+          ..restore();
+      }
+    }
+
+    draw(-.5, 0, level <= walked);
+    draw(0, .5, level < walked);
+  }
+
+  @override
+  bool shouldRepaint(_PathPainter oldDelegate) =>
+      oldDelegate.walked != walked || oldDelegate.level != level;
+}
+
+class _LevelNode extends StatefulWidget {
+  const _LevelNode({
+    required this.level,
     required this.islandAsset,
     required this.unlocked,
     required this.current,
     required this.completed,
     required this.stars,
-    required this.boss,
-    required this.reward,
+    required this.reducedMotion,
     required this.onTap,
   });
 
-  final int number;
-  final String title;
+  final LevelDefinition level;
   final String islandAsset;
   final bool unlocked;
   final bool current;
   final bool completed;
   final int stars;
-  final bool boss;
-  final bool reward;
+  final bool reducedMotion;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: boss ? 150 : 128,
-    height: 132,
-    child: Stack(
-      alignment: Alignment.center,
-      children: [
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 30,
-          child: Opacity(
-            opacity: unlocked ? 1 : .56,
-            child: Image.asset(islandAsset, height: 91, fit: BoxFit.contain),
-          ),
-        ),
-        Positioned(
-          top: 5,
-          child: GestureDetector(
-            onTap: onTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 280),
-              width: boss ? 92 : 72,
-              height: boss ? 78 : 64,
-              decoration: BoxDecoration(
-                gradient: unlocked
-                    ? LinearGradient(
-                        colors: boss
-                            ? const [Color(0xFFFFD45D), Color(0xFFFF7D72)]
-                            : completed
-                            ? const [Color(0xFFFFE885), Color(0xFFFFB14D)]
-                            : const [BloomColors.coral, Color(0xFFFF91B3)],
-                      )
-                    : null,
-                color: unlocked ? null : const Color(0xFF8F9AB2),
-                borderRadius: BorderRadius.circular(boss ? 30 : 24),
-                border: Border.all(
-                  color: current ? const Color(0xFFFFFFA8) : Colors.white,
-                  width: current ? 5 : 4,
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x440E486B),
-                    blurRadius: 15,
-                    offset: Offset(0, 7),
-                  ),
-                ],
-              ),
-              child: Center(
-                child: Text(
-                  '$number',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: boss ? 30 : 25,
-                    fontWeight: FontWeight.w900,
-                    shadows: const [
-                      Shadow(color: Color(0x33000000), offset: Offset(0, 2)),
-                    ],
-                  ),
+  State<_LevelNode> createState() => _LevelNodeState();
+}
+
+class _LevelNodeState extends State<_LevelNode> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final level = widget.level;
+    final boss = level.isBoss;
+    final x = _pathX(level.number.toDouble());
+    final gift = !boss && level.number % 5 == 0;
+    final color = !widget.unlocked
+        ? const Color(0xFF99A3C0)
+        : boss
+        ? const Color(0xFF8250D8)
+        : widget.completed
+        ? const Color(0xFFFFB432)
+        : BloomColors.coral;
+    final size = boss ? 92.0 : 76.0;
+    final tag = widget.completed
+        ? null
+        : LevelTag.forLevel(context, boss: boss, hard: level.isHard);
+    return Semantics(
+      button: widget.unlocked,
+      label:
+          '${context.l10n.level(context.formatGameNumber(level.number))}'
+          '${widget.completed ? ', ${widget.stars}/3' : ''}',
+      excludeSemantics: true,
+      onTap: widget.onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onTapDown: widget.onTap == null
+            ? null
+            : (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        child: SizedBox(
+          width: _nodeWidth,
+          height: _segmentHeight,
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                top: 50,
+                child: Opacity(
+                  opacity: widget.unlocked ? 1 : .55,
+                  child: Image.asset(widget.islandAsset, width: 124),
                 ),
               ),
-            ),
-          ),
-        ),
-        if (!unlocked)
-          const Positioned(
-            left: 12,
-            top: 0,
-            child: CircleAvatar(
-              radius: 13,
-              backgroundColor: Colors.white,
-              child: Icon(
-                Icons.lock_rounded,
-                color: Color(0xFF73809B),
-                size: 16,
-              ),
-            ),
-          ),
-        if (boss || reward)
-          Positioned(
-            right: 11,
-            top: 0,
-            child: CircleAvatar(
-              radius: 15,
-              backgroundColor: Colors.white,
-              child: Icon(
-                boss ? Icons.auto_awesome_rounded : Icons.card_giftcard_rounded,
-                size: 19,
-                color: boss ? BloomColors.coral : BloomColors.deepMint,
-              ),
-            ),
-          ),
-        Positioned(
-          bottom: 0,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: .88),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: completed
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: List.generate(
-                      3,
-                      (index) => Icon(
-                        Icons.star_rounded,
-                        size: 15,
-                        color: index < stars
-                            ? BloomColors.lemon
-                            : const Color(0xFFD7D8DF),
+              if (boss && !widget.completed)
+                Positioned(
+                  top: 4,
+                  left: x > 0 ? null : -44,
+                  right: x > 0 ? -44 : null,
+                  child: SizedBox.square(
+                    dimension: 84,
+                    child: CustomPaint(
+                      painter: GloomPainter(
+                        AlwaysStoppedAnimation(1),
+                        scale: .36,
                       ),
                     ),
-                  )
-                : Text(
-                    title,
-                    style: const TextStyle(
-                      color: BloomColors.ink,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                    ),
                   ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _WorldGateBanner extends StatelessWidget {
-  const _WorldGateBanner({required this.name, required this.asset});
-  final String name;
-  final String asset;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 220,
-    height: 76,
-    child: Stack(
-      alignment: Alignment.center,
-      children: [
-        Image.asset(asset, height: 76, fit: BoxFit.contain),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          decoration: BoxDecoration(
-            color: BloomColors.ink.withValues(alpha: .84),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white70),
-          ),
-          child: Text(
-            name.toUpperCase(),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.3,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _VinePathPainter extends CustomPainter {
-  const _VinePathPainter({required this.horizontal});
-  final double horizontal;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFF4FAE7D).withValues(alpha: .58)
-      ..strokeWidth = 7
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final center = size.width / 2 + horizontal * size.width / 2;
-    final path = Path()
-      ..moveTo(size.width / 2, size.height)
-      ..cubicTo(
-        center,
-        size.height * .72,
-        center,
-        size.height * .28,
-        center,
-        0,
-      );
-    canvas.drawPath(path, paint);
-    final highlight = Paint()
-      ..color = Colors.white.withValues(alpha: .35)
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
-    canvas.drawPath(path, highlight);
-  }
-
-  @override
-  bool shouldRepaint(_VinePathPainter oldDelegate) =>
-      oldDelegate.horizontal != horizontal;
-}
-
-class _GenerationTimeline extends StatelessWidget {
-  const _GenerationTimeline({required this.catalog});
-  final LevelCatalog catalog;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: MediaQuery.sizeOf(context).height * .88,
-    padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-    decoration: const BoxDecoration(
-      color: Color(0xFFF7F5ED),
-      borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-    ),
-    child: Column(
-      children: [
-        Container(
-          width: 44,
-          height: 5,
-          decoration: BoxDecoration(
-            color: Colors.black12,
-            borderRadius: BorderRadius.circular(3),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            const Icon(Icons.timeline_rounded, color: BloomColors.deepMint),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(
-                'PLAYER EXPERIENCE TIMELINE',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Scheduler → recipe → generator → validator → persistent cache',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 12),
-        Expanded(
-          child: ListView(
-            children: [
-              for (final level in catalog.levels.where(
-                (level) => level.number >= 6 && level.number <= 30,
-              ))
-                _TimelineLevel(level: level),
-              const Divider(height: 28),
-              Text(
-                'LATEST PIPELINE EVENTS',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              for (final entry in catalog.generationLog.take(20))
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: entry['status'] == 'validated'
-                        ? BloomColors.mint.withValues(alpha: .22)
-                        : BloomColors.lemon.withValues(alpha: .3),
-                    child: Text('${entry['level']}'),
+                ),
+              SizedBox.square(
+                dimension: size,
+                child: CustomPaint(
+                  painter: HexButtonPainter(color: color, pressed: _pressed),
+                  child: Center(
+                    child: widget.unlocked
+                        ? Padding(
+                            padding: const EdgeInsets.only(bottom: 5),
+                            child: BloomTitle(
+                              context.formatGameNumber(level.number),
+                              size: boss ? 33 : 27,
+                              colors: const [Colors.white, Colors.white],
+                              outline: Color.lerp(
+                                color,
+                                const Color(0xFF3A236E),
+                                .62,
+                              )!,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.lock_rounded,
+                            color: Colors.white,
+                            size: 27,
+                          ),
                   ),
-                  title: Text('${entry['step']} • ${entry['status']}'),
-                  subtitle: Text(
-                    'seed ${entry['seed'] ?? 'cached'} • ${entry['world'] ?? ''}',
+                ),
+              ),
+              if (widget.completed)
+                Positioned(
+                  bottom: 14,
+                  child: StarRow(earned: widget.stars, size: 23),
+                )
+              else if (tag != null)
+                Positioned(bottom: 16, child: tag),
+              if (gift && !widget.completed)
+                Positioned(
+                  right: -4,
+                  top: 14,
+                  child: Image.asset(
+                    'assets/images/props/chest.webp',
+                    width: 48,
+                  ),
+                ),
+              if (widget.current)
+                Positioned(
+                  // Beside the node, on the side with more room, so the next
+                  // stretch of road never covers Pip.
+                  top: 14,
+                  left: x > 0 ? -40 : null,
+                  right: x > 0 ? null : -40,
+                  child: PipMascot(
+                    size: 82,
+                    reducedMotion: widget.reducedMotion,
                   ),
                 ),
             ],
           ),
         ),
-      ],
-    ),
+      ),
+    );
+  }
+}
+
+class _WorldGate extends StatelessWidget {
+  const _WorldGate({
+    required this.chapter,
+    required this.name,
+    required this.open,
+  });
+  final int chapter;
+  final String name;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.topCenter,
+    children: [
+      Opacity(
+        opacity: open ? 1 : .72,
+        child: Image.asset(
+          'assets/images/worlds/common/world_gate.png',
+          height: 172,
+        ),
+      ),
+      Positioned(
+        bottom: 66,
+        child: GlassPanel(
+          radius: 18,
+          tint: const Color(0xEBFFFFFF),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+          child: Column(
+            children: [
+              Text(
+                context.l10n.chapter(context.formatGameNumber(chapter)),
+                style: const TextStyle(
+                  color: Color(0xFF7D6CB8),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                name,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge!.copyWith(fontSize: 18, height: 1.2),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
   );
 }
 
-class _TimelineLevel extends StatelessWidget {
-  const _TimelineLevel({required this.level});
+/// Goals and best result before a level is started from the map.
+class _LevelSheet extends StatelessWidget {
+  const _LevelSheet({required this.level, required this.stars});
   final LevelDefinition level;
+  final int stars;
 
   @override
   Widget build(BuildContext context) {
-    final validation = level.debugMetadata['validatorResult'] as String? ?? '';
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: BloomColors.coral,
-          child: Text(
-            '${level.number}',
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
-            ),
+    final l10n = context.l10n;
+    final tag = LevelTag.forLevel(
+      context,
+      boss: level.isBoss,
+      hard: level.isHard,
+    );
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+        child: BloomCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    l10n.level(context.formatGameNumber(level.number)),
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  if (tag != null) ...[const SizedBox(width: 9), tag],
+                ],
+              ),
+              const SizedBox(height: 8),
+              StarRow(earned: stars, size: 42),
+              const SizedBox(height: 14),
+              for (final objective in level.objectives)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      GoalIcon(objective: objective, size: 40),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          goalLabel(context, objective),
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                      ),
+                      Text(
+                        context.formatGameNumber(objective.target),
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: BloomButton(
+                  label: l10n.play,
+                  icon: Icons.play_arrow_rounded,
+                  onPressed: () => Navigator.pop(context, true),
+                ),
+              ),
+            ],
           ),
-        ),
-        title: Text(
-          '${level.debugMetadata['purpose']} • ${level.debugMetadata['difficulty']}',
-          style: const TextStyle(fontWeight: FontWeight.w900),
-        ),
-        subtitle: Text(
-          '${level.theme} • ${level.minimumExpectedPlacements}–${level.maximumExpectedPlacements} moves\n$validation',
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: Icon(
-          validation.startsWith('PASS')
-              ? Icons.verified_rounded
-              : Icons.warning_rounded,
-          color: validation.startsWith('PASS')
-              ? BloomColors.deepMint
-              : BloomColors.coral,
         ),
       ),
     );

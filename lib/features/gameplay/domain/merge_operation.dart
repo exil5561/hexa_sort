@@ -96,10 +96,12 @@ class PlacementOutcome {
     this.placedSnapshot,
     this.finalSnapshot,
     this.resolution,
+    this.events = const [],
   });
 
   final bool accepted;
   final BoardState? placedSnapshot;
   final BoardState? finalSnapshot;
   final MergeResolution? resolution;
+  final List<BoardEvent> events;
 }

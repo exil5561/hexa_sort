@@ -42,6 +42,7 @@ dependencies:
   google_mobile_ads: ^9.0.0
   shared_preferences: ^2.5.5
   audioplayers: ^6.7.1
+  video_player: ^2.11.1
 
 dev_dependencies:
   flutter_test:
@@ -53,6 +54,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  video_player_platform_interface: ^6.9.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -66,16 +68,26 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/images/characters/pip.png
+    - assets/images/about/
+    - assets/images/home/
     - assets/images/worlds/seed_garden/
     - assets/images/worlds/butterfly_meadow/
+    - assets/images/worlds/crystal_lake/
+    - assets/images/worlds/bloom_forest/
     - assets/images/worlds/common/
+    - assets/images/props/
+    - assets/video/
     - assets/audio/sfx/
     - assets/audio/music/
     - assets/audio/ambient/
     - assets/levels/
     - assets/level_engine/
     - assets/worlds/
+
+  shaders:
+    - shaders/living_sky.frag
+    - shaders/pond.frag
+    - shaders/bloom_burst.frag
 
   fonts:
     - family: NotoSans

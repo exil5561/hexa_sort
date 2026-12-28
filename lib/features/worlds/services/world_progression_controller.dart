@@ -11,7 +11,9 @@ class WorldProgressionController {
     }
     if (worlds.isEmpty) throw StateError('At least one world is required.');
     if (level < worlds.first.firstLevel) return worlds.first;
-    return worlds.last;
+    // After the story the gardens come around again.
+    final index = (level - worlds.last.lastLevel - 1) ~/ 25;
+    return worlds[index % worlds.length];
   }
 
   Set<String> unlockedWorldIds(int highestUnlockedLevel) => {

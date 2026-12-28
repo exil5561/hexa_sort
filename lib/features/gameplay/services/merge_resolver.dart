@@ -20,6 +20,35 @@ class MergeResolver {
     var clearCount = 0;
     var activeCoordinates = <HexCoordinate>{newlyPlaced};
 
+    void clearCompleted(HexCoordinate coordinate, TileColorType color) {
+      while (operations.length < maxOperations &&
+          state.stackAt(coordinate)?.topColor == color &&
+          state.stackAt(coordinate)!.topRunCount >= clearThreshold) {
+        final cleared = state.stackAt(coordinate)!.removeTop(clearThreshold);
+        if (state.stackAt(coordinate)!.isEmpty) {
+          state.stacks.remove(coordinate);
+        }
+        operations.add(
+          ClearOperation(
+            coordinate: coordinate,
+            color: color,
+            tileIds: cleared.map((tile) => tile.id).toList(growable: false),
+          ),
+        );
+        clearedByColor.update(
+          color,
+          (value) => value + cleared.length,
+          ifAbsent: () => cleared.length,
+        );
+        clearCount++;
+      }
+    }
+
+    // Tray stacks are always shorter than the threshold, so this only fires
+    // for a stack that the rainbow brush has just completed.
+    final startingColor = state.stackAt(newlyPlaced)?.topColor;
+    if (startingColor != null) clearCompleted(newlyPlaced, startingColor);
+
     while (operations.length < maxOperations && seen.add(state.fingerprint)) {
       final candidates = _candidateScores(
         state,
@@ -73,26 +102,7 @@ class MergeResolver {
       }
       if (!transferred) break;
 
-      while (operations.length < maxOperations &&
-          (state.stackAt(destination)?.topRunCount ?? 0) >= clearThreshold) {
-        final cleared = state.stackAt(destination)!.removeTop(clearThreshold);
-        if (state.stackAt(destination)!.isEmpty) {
-          state.stacks.remove(destination);
-        }
-        operations.add(
-          ClearOperation(
-            coordinate: destination,
-            color: color,
-            tileIds: cleared.map((tile) => tile.id).toList(growable: false),
-          ),
-        );
-        clearedByColor.update(
-          color,
-          (value) => value + cleared.length,
-          ifAbsent: () => cleared.length,
-        );
-        clearCount++;
-      }
+      clearCompleted(destination, color);
       if (state.stackAt(destination)?.isEmpty ?? true) {
         changedCoordinates.remove(destination);
       }

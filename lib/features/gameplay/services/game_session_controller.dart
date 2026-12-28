@@ -11,6 +11,25 @@ import '../domain/tile_model.dart';
 import 'merge_resolver.dart';
 import 'tray_generator.dart';
 
+enum BoosterType {
+  /// Smashes one stack, stone or Gloom cell.
+  hammer('hammer', 120, 4),
+
+  /// Replaces the remaining tray stacks.
+  shuffle('shuffle', 80, 6),
+
+  /// Paints a whole stack in its top colour.
+  brush('colorBrush', 150, 9);
+
+  const BoosterType(this.saveKey, this.price, this.unlockLevel);
+  final String saveKey;
+  final int price;
+  final int unlockLevel;
+
+  /// Petals for one second chance after a full board.
+  static const continuePrice = 150;
+}
+
 enum GameSessionStatus { playing, won, failed }
 
 enum GameFailureReason {
@@ -31,6 +50,12 @@ class GameSessionController extends ChangeNotifier {
         stacks: level.initialStacks.map(
           (key, value) => MapEntry(key, value.copy()),
         ),
+        stoneHealth: level.stoneDurability <= 0
+            ? const {}
+            : {
+                for (final cell in level.blockedCells)
+                  cell: level.stoneDurability,
+              },
       ),
       _resolver = MergeResolver(clearThreshold: level.clearThreshold),
       generationSeed = generationSeed ?? level.seed,
@@ -63,6 +88,15 @@ class GameSessionController extends ChangeNotifier {
   GameSessionStatus status = GameSessionStatus.playing;
   GameFailureReason? failureReason;
   MergeResolution? lastResolution;
+
+  /// Placements in a row without a bloom. Drives [LevelDefinition.gloomInterval].
+  int gloomCharge = 0;
+  int bloomStreak = 0;
+  int boostersUsed = 0;
+  bool continueUsed = false;
+
+  int? get placementsUntilGloom =>
+      level.gloomInterval == null ? null : level.gloomInterval! - gloomCharge;
 
   LevelObjective get activeObjective => level.objectives.firstWhere(
     (objective) => objectiveValue(objective) < objective.target,
@@ -99,8 +133,9 @@ class GameSessionController extends ChangeNotifier {
   int get usableCellCount =>
       board.activeCells.difference(board.blockedCells).length;
 
-  double get maximumBoardOccupancyRatio =>
-      usableCellCount == 0 ? 0 : maximumBoardOccupancy / usableCellCount;
+  double get maximumBoardOccupancyRatio => usableCellCount == 0
+      ? 0
+      : min(1, maximumBoardOccupancy / usableCellCount);
 
   double get immediateMergeRate =>
       placements == 0 ? 0 : immediateMergePlacements / placements;
@@ -149,14 +184,147 @@ class GameSessionController extends ChangeNotifier {
     )) {
       immediateMergePlacements++;
     }
-    final finalSnapshot = board.copy();
+    final events = _damageNeighbors(resolution);
+    if (resolution.clearCount > 0) {
+      gloomCharge = 0;
+      bloomStreak++;
+    } else {
+      bloomStreak = 0;
+      final spread = _advanceGloom();
+      if (spread != null) events.add(spread);
+    }
     lastResolution = resolution;
     return PlacementOutcome(
       accepted: true,
       placedSnapshot: placedSnapshot,
-      finalSnapshot: finalSnapshot,
+      finalSnapshot: board.copy(),
       resolution: resolution,
+      events: List.unmodifiable(events),
     );
+  }
+
+  /// Blooms crack stones and drive back the Gloom on neighbouring beds.
+  List<BoardEvent> _damageNeighbors(MergeResolution resolution) {
+    final events = <BoardEvent>[];
+    for (var index = 0; index < resolution.operations.length; index++) {
+      final operation = resolution.operations[index];
+      if (operation is! ClearOperation) continue;
+      for (final neighbor in operation.coordinate.neighbors) {
+        if (!board.blockedCells.contains(neighbor)) continue;
+        final type = board.damageObstacle(neighbor);
+        if (type == null) continue;
+        events.add(
+          BoardEvent(type: type, coordinate: neighbor, operationIndex: index),
+        );
+      }
+    }
+    return events;
+  }
+
+  BoardEvent? _advanceGloom() {
+    final interval = level.gloomInterval;
+    if (interval == null) return null;
+    gloomCharge++;
+    if (gloomCharge < interval) return null;
+    gloomCharge = 0;
+    final open = board.openCells.toList()..sort();
+    // The Gloom adds pressure but never takes one of the last three beds, so
+    // it cannot end a run by itself.
+    if (open.length <= 3) return null;
+    final random = Random(generationSeed * 31 + placements * 7919);
+    final coordinate = open[random.nextInt(open.length)];
+    board.spreadGloom(coordinate);
+    return BoardEvent(type: BoardEventType.gloomSpread, coordinate: coordinate);
+  }
+
+  bool get _canUseBooster =>
+      !inputLocked && status == GameSessionStatus.playing;
+
+  bool canHammer(HexCoordinate coordinate) =>
+      _canUseBooster &&
+      (board.stackAt(coordinate) != null ||
+          board.gloomCells.contains(coordinate) ||
+          board.stoneHealth.containsKey(coordinate));
+
+  /// Removes a stack or obstacle. Returns false when nothing can be hit.
+  bool useHammer(HexCoordinate coordinate) {
+    if (!canHammer(coordinate)) return false;
+    if (board.stacks.remove(coordinate) == null) {
+      board.stoneHealth.remove(coordinate);
+      board.gloomCells.remove(coordinate);
+      board.blockedCells.remove(coordinate);
+    }
+    boostersUsed++;
+    notifyListeners();
+    return true;
+  }
+
+  bool useShuffle() {
+    if (!_canUseBooster || tray.isEmpty) return false;
+    final count = tray.length;
+    tray.clear();
+    _trayGenerator.skipAuthored();
+    while (tray.length < count) {
+      tray.add(_createPiece(_trayGenerator.next(board)));
+    }
+    boostersUsed++;
+    notifyListeners();
+    return true;
+  }
+
+  bool canBrush(HexCoordinate coordinate) =>
+      _canUseBooster &&
+      (board.stackAt(coordinate)?.distinctColorCount ?? 0) > 1;
+
+  /// Paints a stack in its top colour, then resolves any bloom it completes.
+  PlacementOutcome useBrush(HexCoordinate coordinate) {
+    if (!canBrush(coordinate)) return const PlacementOutcome(accepted: false);
+    inputLocked = true;
+    final stack = board.stackAt(coordinate)!;
+    final color = stack.topColor!;
+    board.stacks[coordinate] = StackModel([
+      for (final tile in stack.tiles) TileModel(id: tile.id, color: color),
+    ]);
+    boostersUsed++;
+    final paintedSnapshot = board.copy();
+    final resolution = _resolver.resolve(board, newlyPlaced: coordinate);
+    final events = _damageNeighbors(resolution);
+    if (resolution.clearCount > 0) gloomCharge = 0;
+    lastResolution = resolution;
+    return PlacementOutcome(
+      accepted: true,
+      placedSnapshot: paintedSnapshot,
+      finalSnapshot: board.copy(),
+      resolution: resolution,
+      events: List.unmodifiable(events),
+    );
+  }
+
+  /// One second chance per attempt: clears the Gloom and the three stacks that
+  /// are furthest from blooming, keeping all objective progress.
+  bool continueAfterFailure() {
+    if (status != GameSessionStatus.failed || continueUsed) return false;
+    continueUsed = true;
+    for (final coordinate in board.gloomCells.toList()) {
+      board.damageObstacle(coordinate);
+    }
+    final hardest = board.stacks.keys.toList()
+      ..sort((a, b) {
+        final colorsA = board.stacks[a]!.distinctColorCount;
+        final colorsB = board.stacks[b]!.distinctColorCount;
+        if (colorsA != colorsB) return colorsB.compareTo(colorsA);
+        final byHeight = board.stacks[b]!.height.compareTo(
+          board.stacks[a]!.height,
+        );
+        return byHeight != 0 ? byHeight : a.compareTo(b);
+      });
+    hardest.take(3).forEach(board.stacks.remove);
+    gloomCharge = 0;
+    failureReason = null;
+    status = GameSessionStatus.playing;
+    inputLocked = false;
+    notifyListeners();
+    return true;
   }
 
   void completeResolution(PlacementOutcome outcome) {

@@ -1,11 +1,11 @@
 enum TileColorType {
-  coral('coral', 0xFFFF6F7D, 'bloom'),
-  aqua('aqua', 0xFF45C9DF, 'dew'),
-  lemon('lemon', 0xFFFFD85A, 'sunBloom'),
-  lavender('lavender', 0xFFA88AF4, 'magicSeed'),
-  mint('mint', 0xFF62D5A8, 'leaf'),
-  orange('orange', 0xFFFF9A52, 'butterfly'),
-  pink('pink', 0xFFFF82BE, 'flower');
+  coral('coral', 0xFFFF384D, 'bloom'),
+  aqua('aqua', 0xFF00BFFF, 'dew'),
+  lemon('lemon', 0xFFFFCA0A, 'sunBloom'),
+  lavender('lavender', 0xFF9046FF, 'magicSeed'),
+  mint('mint', 0xFF33CC42, 'leaf'),
+  orange('orange', 0xFFFF7914, 'butterfly'),
+  pink('pink', 0xFFFF38AF, 'flower');
 
   const TileColorType(this.key, this.argb, this.symbol);
   final String key;
