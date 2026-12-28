@@ -27,7 +27,8 @@ workflows:
 
     environment:
       flutter: 3.41.6
-      xcode: latest
+      # Keep the Flutter 3.41.6 build on Xcode 26 while targeting iOS 13.
+      xcode: "26.3"
       cocoapods: default
       groups:
         - code_signing
