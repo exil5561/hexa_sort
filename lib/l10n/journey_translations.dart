@@ -17,6 +17,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'The lake shines!',
     'moonRest': 'Pip needs a rest',
     'moonMore': 'More light needed!',
+    'privacyPolicy': 'Privacy Policy',
     'aboutUs': 'About us',
     'aboutStudio':
         'We’re the team behind Hexa Bloom. We make mobile games and communication apps in Canada.',
@@ -123,6 +124,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Göl aydınlandı!',
     'moonRest': 'Pip yoruldu',
     'moonMore': 'Biraz daha ışık!',
+    'privacyPolicy': 'Gizlilik Politikası',
     'aboutUs': 'Hakkımızda',
     'aboutStudio':
         'Hexa Bloom’un arkasındaki ekibiz. Kanada’da mobil oyunlar ve iletişim uygulamaları geliştiriyoruz.',
@@ -228,6 +230,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Der See leuchtet!',
     'moonRest': 'Pip braucht Ruhe',
     'moonMore': 'Mehr Licht!',
+    'privacyPolicy': 'Datenschutzerklärung',
     'aboutUs': 'Über uns',
     'aboutStudio':
         'Wir sind das Team hinter Hexa Bloom. In Kanada entwickeln wir mobile Spiele und Kommunikations-Apps.',
@@ -336,6 +339,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Le lac brille !',
     'moonRest': 'Pip se repose',
     'moonMore': 'Encore un peu de lumière !',
+    'privacyPolicy': 'Politique de confidentialité',
     'aboutUs': 'À propos',
     'aboutStudio':
         'Nous sommes l’équipe à l’origine de Hexa Bloom. Au Canada, nous créons des jeux mobiles et des applications de communication.',
@@ -448,6 +452,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': '¡El lago brilla!',
     'moonRest': 'Pip necesita descansar',
     'moonMore': '¡Hace falta más luz!',
+    'privacyPolicy': 'Política de privacidad',
     'aboutUs': 'Quiénes somos',
     'aboutStudio':
         'Somos el equipo de Hexa Bloom. Desarrollamos juegos móviles y aplicaciones de comunicación en Canadá.',
@@ -557,6 +562,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'O lago brilha!',
     'moonRest': 'Pip precisa de descansar',
     'moonMore': 'Mais luz!',
+    'privacyPolicy': 'Política de privacidade',
     'aboutUs': 'Sobre nós',
     'aboutStudio':
         'Somos a equipa por trás do Hexa Bloom. Criamos jogos para telemóvel e aplicações de comunicação no Canadá.',
@@ -663,6 +669,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Il lago brilla!',
     'moonRest': 'Pip è stanco',
     'moonMore': 'Serve più luce!',
+    'privacyPolicy': 'Informativa sulla privacy',
     'aboutUs': 'Chi siamo',
     'aboutStudio':
         'Siamo il team di Hexa Bloom. Sviluppiamo giochi per dispositivi mobili e app di comunicazione in Canada.',
@@ -777,6 +784,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Het meer straalt!',
     'moonRest': 'Pip is moe',
     'moonMore': 'Meer licht nodig!',
+    'privacyPolicy': 'Privacybeleid',
     'aboutUs': 'Over ons',
     'aboutStudio':
         'Wij zijn het team achter Hexa Bloom. In Canada maken we mobiele games en communicatieapps.',
@@ -885,6 +893,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Jezioro lśni!',
     'moonRest': 'Pip musi odpocząć',
     'moonMore': 'Więcej światła!',
+    'privacyPolicy': 'Polityka prywatności',
     'aboutUs': 'O nas',
     'aboutStudio':
         'Tworzymy Hexa Bloom. Nasz zespół w Kanadzie opracowuje gry mobilne i aplikacje do komunikacji.',
@@ -989,6 +998,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Sjön lyser!',
     'moonRest': 'Pip behöver vila',
     'moonMore': 'Mer ljus behövs!',
+    'privacyPolicy': 'Integritetspolicy',
     'aboutUs': 'Om oss',
     'aboutStudio':
         'Vi är teamet bakom Hexa Bloom. Vi utvecklar mobilspel och kommunikationsappar i Kanada.',
@@ -1094,6 +1104,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Sjøen lyser!',
     'moonRest': 'Pip må hvile',
     'moonMore': 'Mer lys trengs!',
+    'privacyPolicy': 'Personvernerklæring',
     'aboutUs': 'Om oss',
     'aboutStudio':
         'Vi er teamet bak Hexa Bloom. Vi lager mobilspill og kommunikasjonsapper i Canada.',
@@ -1200,6 +1211,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Søen lyser!',
     'moonRest': 'Pip skal hvile',
     'moonMore': 'Mere lys!',
+    'privacyPolicy': 'Privatlivspolitik',
     'aboutUs': 'Om os',
     'aboutStudio':
         'Vi er holdet bag Hexa Bloom. Vi udvikler mobilspil og kommunikationsapps i Canada.',
@@ -1306,6 +1318,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Järvi loistaa!',
     'moonRest': 'Pip kaipaa lepoa',
     'moonMore': 'Lisää valoa!',
+    'privacyPolicy': 'Tietosuojakäytäntö',
     'aboutUs': 'Tietoa meistä',
     'aboutStudio':
         'Olemme Hexa Bloomin tekijät. Kehitämme mobiilipelejä ja viestintäsovelluksia Kanadassa.',
@@ -1413,6 +1426,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Jezero září!',
     'moonRest': 'Pip si musí odpočinout',
     'moonMore': 'Více světla!',
+    'privacyPolicy': 'Zásady ochrany osobních údajů',
     'aboutUs': 'O nás',
     'aboutStudio':
         'Jsme tým, který vytvořil Hexa Bloom. V Kanadě vyvíjíme mobilní hry a komunikační aplikace.',
@@ -1515,6 +1529,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'Озеро сияет!',
     'moonRest': 'Пипу нужен отдых',
     'moonMore': 'Нужно больше света!',
+    'privacyPolicy': 'Политика конфиденциальности',
     'aboutUs': 'О нас',
     'aboutStudio':
         'Мы создали Hexa Bloom. Наша команда в Канаде разрабатывает мобильные игры и приложения для общения.',
@@ -1618,6 +1633,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': '湖が輝いた！',
     'moonRest': 'ピップはひと休み',
     'moonMore': 'もっと光が必要だよ！',
+    'privacyPolicy': 'プライバシーポリシー',
     'aboutUs': '私たちについて',
     'aboutStudio': 'Hexa Bloom を制作したチームです。カナダでモバイルゲームやコミュニケーションアプリを開発しています。',
     'otherProducts': 'その他の製品',
@@ -1710,6 +1726,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': '호수가 빛나요!',
     'moonRest': '핍은 쉬어야 해요',
     'moonMore': '빛이 더 필요해요!',
+    'privacyPolicy': '개인정보 처리방침',
     'aboutUs': '팀 소개',
     'aboutStudio': 'Hexa Bloom을 만든 팀입니다. 캐나다에서 모바일 게임과 커뮤니케이션 앱을 개발합니다.',
     'otherProducts': '다른 제품',
@@ -1802,6 +1819,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': '湖面亮起来了！',
     'moonRest': '皮普累了',
     'moonMore': '还需要更多光！',
+    'privacyPolicy': '隐私政策',
     'aboutUs': '关于我们',
     'aboutStudio': '我们是 Hexa Bloom 的开发团队，在加拿大开发手机游戏和通信应用。',
     'otherProducts': '我们的其他产品',
@@ -1894,6 +1912,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': '湖面亮起來了！',
     'moonRest': '皮普累了',
     'moonMore': '還需要更多光！',
+    'privacyPolicy': '隱私權政策',
     'aboutUs': '關於我們',
     'aboutStudio': '我們是 Hexa Bloom 的開發團隊，在加拿大開發手機遊戲和通訊應用程式。',
     'otherProducts': '我們的其他產品',
@@ -1986,6 +2005,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'أضاءت البحيرة!',
     'moonRest': 'بيب بحاجة للراحة',
     'moonMore': 'نحتاج إلى مزيد من الضوء!',
+    'privacyPolicy': 'سياسة الخصوصية',
     'aboutUs': 'من نحن',
     'aboutStudio':
         'نحن فريق تطوير Hexa Bloom. نطوّر ألعاب الهواتف وتطبيقات التواصل في كندا.',
@@ -2083,6 +2103,7 @@ const journeyTranslations = <String, Map<String, String>>{
     'moonWon': 'झील जगमगा उठी!',
     'moonRest': 'पिप थक गया',
     'moonMore': 'और रोशनी चाहिए!',
+    'privacyPolicy': 'गोपनीयता नीति',
     'aboutUs': 'हमारे बारे में',
     'aboutStudio':
         'हम Hexa Bloom बनाने वाली टीम हैं। हम कनाडा में मोबाइल गेम और संचार ऐप बनाते हैं।',

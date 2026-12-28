@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/theme/bloom_theme.dart';
 import '../../../core/ads/ad_mob_privacy_service.dart';
@@ -12,12 +13,43 @@ import '../../progression/application/progress_controller.dart';
 import '../application/settings_controller.dart';
 import 'about_sheet.dart';
 
-Future<void> showSettingsSheet(BuildContext context, {bool showAbout = false}) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => SettingsSheet(showAbout: showAbout),
-    );
+Future<void> showSettingsSheet(
+  BuildContext context, {
+  bool showAbout = false,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (_) => SettingsSheet(showAbout: showAbout),
+);
+
+final _privacyPolicy = Uri.parse('https://taslaktech.com/hexa_bloom/privacy/');
+
+Future<void> _openPrivacyPolicy(BuildContext context) async {
+  try {
+    if (await launchUrl(_privacyPolicy, mode: LaunchMode.externalApplication)) {
+      return;
+    }
+  } on Exception {
+    // Keep the address available when the device cannot open a browser.
+  }
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(context.l10n.privacyPolicy),
+      content: SelectableText(
+        _privacyPolicy.toString(),
+        textDirection: TextDirection.ltr,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+        ),
+      ],
+    ),
+  );
+}
 
 class SettingsSheet extends ConsumerWidget {
   const SettingsSheet({super.key, this.showAbout = false});
@@ -107,6 +139,11 @@ class SettingsSheet extends ConsumerWidget {
                     icon: Icons.movie_rounded,
                     label: l10n.watchIntro,
                     onTap: () => replayIntro(context, ref),
+                  ),
+                  _SettingsAction(
+                    icon: Icons.policy_outlined,
+                    label: l10n.privacyPolicy,
+                    onTap: () => _openPrivacyPolicy(context),
                   ),
                   FutureBuilder<bool>(
                     future: ref

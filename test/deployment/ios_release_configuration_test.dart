@@ -9,7 +9,7 @@ void main() {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final codemagic = File('codemagic.yaml').readAsStringSync();
 
-      const version = '1.0.1+10';
+      const version = '1.0.1+11';
       expect(
         pubspec.split('\n').map((line) => line.trim()),
         contains('version: $version'),

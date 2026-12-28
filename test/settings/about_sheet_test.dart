@@ -10,6 +10,20 @@ import 'package:hexa_bloom/features/settings/presentation/about_sheet.dart';
 import 'package:hexa_bloom/features/settings/presentation/settings_sheet.dart';
 import 'package:hexa_bloom/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+class _NoBrowser extends UrlLauncherPlatform {
+  String? requested;
+
+  @override
+  Null get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    requested = url;
+    return false;
+  }
+}
 
 void main() {
   testWidgets('only home settings open the offline portfolio', (tester) async {
@@ -32,6 +46,27 @@ void main() {
     showSettingsSheet(context);
     await tester.pumpAndSettle();
     expect(find.byType(SettingsSheet), findsOneWidget);
+    final privacy = find.text('Gizlilik Politikası');
+    final original = UrlLauncherPlatform.instance;
+    final browser = _NoBrowser();
+    UrlLauncherPlatform.instance = browser;
+    addTearDown(() => UrlLauncherPlatform.instance = original);
+    await tester.ensureVisible(privacy);
+    await tester.pumpAndSettle();
+    await tester.tap(privacy);
+    await tester.pumpAndSettle();
+    expect(browser.requested, 'https://taslaktech.com/hexa_bloom/privacy/');
+    expect(
+      tester.widget<SelectableText>(find.byType(SelectableText)).data,
+      'https://taslaktech.com/hexa_bloom/privacy/',
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextButton),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Hakkımızda'), findsNothing);
     Navigator.pop(context);
     await tester.pumpAndSettle();
@@ -39,6 +74,7 @@ void main() {
     showSettingsSheet(context, showAbout: true);
     await tester.pumpAndSettle();
     final entry = find.text('Hakkımızda');
+    expect(privacy, findsOneWidget);
     await tester.ensureVisible(entry);
     await tester.pumpAndSettle();
     await tester.tap(entry);

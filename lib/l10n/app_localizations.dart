@@ -157,6 +157,7 @@ class AppLocalizations {
   String get systemLanguage => _text('systemLanguage');
   String get chooseLanguage => _text('chooseLanguage');
   String get privacyChoices => _text('privacyChoices');
+  String get privacyPolicy => _text('privacyPolicy');
   String get developerResetProgress => _text('developerResetProgress');
   String get backToHome => _text('backToHome');
   String get pauseGame => _text('pauseGame');

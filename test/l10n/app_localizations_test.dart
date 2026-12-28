@@ -22,6 +22,7 @@ void main() {
       final localizations = AppLocalizations(option.locale);
       final rendered = <String>[
         localizations.play,
+        localizations.privacyPolicy,
         localizations.runHint,
         localizations.moonMission('18'),
         localizations.moonName,
