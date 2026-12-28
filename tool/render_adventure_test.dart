@@ -21,6 +21,8 @@ import 'package:hexa_bloom/l10n/app_localizations.dart';
 import 'package:hexa_bloom/shared/graphics3d/material_atlas.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../test/support/mock_preferences.dart';
+
 const _size = ui.Size(390, 844);
 
 // Level, place to start from, seconds to run, direction and jump.
@@ -55,8 +57,7 @@ void main() {
       ]) {
         await (FontLoader(family)..addFont(rootBundle.load(file))).load();
       }
-      SharedPreferences.setMockInitialValues({});
-      preferences = await SharedPreferences.getInstance();
+      preferences = await mockPreferences();
       await MaterialAtlas.shared();
     });
     final key = GlobalKey();

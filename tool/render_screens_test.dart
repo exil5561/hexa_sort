@@ -25,6 +25,8 @@ import 'package:hexa_bloom/shared/graphics/shader_library.dart';
 import 'package:hexa_bloom/shared/widgets/dynamic_world_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../test/support/mock_preferences.dart';
+
 const _locale = String.fromEnvironment('LOCALE', defaultValue: 'tr');
 const _width = int.fromEnvironment('WIDTH', defaultValue: 390);
 const _height = int.fromEnvironment('HEIGHT', defaultValue: 844);
@@ -61,7 +63,7 @@ void main() {
       await (FontLoader(
         'MaterialIcons',
       )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
-      SharedPreferences.setMockInitialValues({
+      preferences = await mockPreferences({
         'hexa_bloom.settings.v1': jsonEncode({
           'version': 1,
           'localeTag': _locale,
@@ -75,7 +77,6 @@ void main() {
           'seenStories': ['wake', 'stone'],
         }),
       });
-      preferences = await SharedPreferences.getInstance();
       final watch = Stopwatch()..start();
       catalog = await LevelCatalog.load(
         ensureThrough: _level + 4,

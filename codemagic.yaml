@@ -116,7 +116,7 @@ workflows:
           cd "$CM_BUILD_DIR"
           flutter build ipa --release \
             --export-options-plist=/Users/builder/export_options.plist
-      - name: Upload Build 9 and wait for Apple processing
+      - name: Upload IPA and wait for Apple processing
         script: |
           #!/bin/sh
           set -eu
@@ -125,8 +125,9 @@ workflows:
           VERSION_VALUE=$(awk '/^version:/ { print $2; exit }' pubspec.yaml)
           APP_VERSION=${VERSION_VALUE%%+*}
           APP_BUILD_NUMBER=${VERSION_VALUE##*+}
-          if [ "$APP_VERSION" != "1.0.0" ] || [ "$APP_BUILD_NUMBER" != "9" ]; then
-            echo "Expected version 1.0.0+9, found $VERSION_VALUE."
+          EXPECTED_VERSION="1.0.1+10"
+          if [ "$VERSION_VALUE" != "$EXPECTED_VERSION" ]; then
+            echo "Expected version $EXPECTED_VERSION, found $VERSION_VALUE."
             exit 1
           fi
 
@@ -156,7 +157,7 @@ workflows:
 
             case "$PROCESSING_STATE" in
               VALID)
-                echo "App Store Connect finished processing Build 9."
+                echo "App Store Connect finished processing Build $APP_BUILD_NUMBER."
                 break
                 ;;
               FAILED|INVALID)
@@ -165,10 +166,10 @@ workflows:
                 ;;
               *)
                 if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-                  echo "Timed out waiting for Build 9 processing."
+                  echo "Timed out waiting for Build $APP_BUILD_NUMBER processing."
                   exit 1
                 fi
-                echo "Build 9 state: $PROCESSING_STATE. Waiting 30 seconds..."
+                echo "Build $APP_BUILD_NUMBER state: $PROCESSING_STATE. Waiting 30 seconds..."
                 sleep 30
                 ;;
             esac

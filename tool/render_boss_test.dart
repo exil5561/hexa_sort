@@ -19,6 +19,8 @@ import 'package:hexa_bloom/l10n/app_localizations.dart';
 import 'package:hexa_bloom/shared/graphics3d/material_atlas.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../test/support/mock_preferences.dart';
+
 class _SilentAudio implements AudioManager {
   @override
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
@@ -56,8 +58,7 @@ void main() {
         ]) {
           await (FontLoader(family)..addFont(rootBundle.load(file))).load();
         }
-        SharedPreferences.setMockInitialValues({});
-        preferences = await SharedPreferences.getInstance();
+        preferences = await mockPreferences();
         await MaterialAtlas.shared();
       });
       final key = GlobalKey();

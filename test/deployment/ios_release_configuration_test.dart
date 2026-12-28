@@ -3,19 +3,27 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Build 9 is a regular upload with no automatic review submission', () {
-    final pubspec = File('pubspec.yaml').readAsStringSync();
-    final codemagic = File('codemagic.yaml').readAsStringSync();
+  test(
+    'iOS release is a regular upload with no automatic review submission',
+    () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      final codemagic = File('codemagic.yaml').readAsStringSync();
 
-    expect(pubspec, contains('version: 1.0.0+9'));
-    expect(codemagic, contains('BUNDLE_ID: com.taslaktech.hexabloom'));
-    expect(codemagic, contains('APP_STORE_APP_ID: "6797339772"'));
-    expect(codemagic, contains('app-store-connect publish --path'));
-    expect(codemagic, isNot(contains('testFlightInternalTestingOnly')));
-    expect(codemagic, isNot(contains('submit_to_testflight')));
-    expect(codemagic, isNot(contains('submit_beta_review')));
-    expect(codemagic, isNot(contains('submit_to_review')));
-  });
+      const version = '1.0.1+10';
+      expect(
+        pubspec.split('\n').map((line) => line.trim()),
+        contains('version: $version'),
+      );
+      expect(codemagic, contains('EXPECTED_VERSION="$version"'));
+      expect(codemagic, contains('BUNDLE_ID: com.taslaktech.hexabloom'));
+      expect(codemagic, contains('APP_STORE_APP_ID: "6797339772"'));
+      expect(codemagic, contains('app-store-connect publish --path'));
+      expect(codemagic, isNot(contains('testFlightInternalTestingOnly')));
+      expect(codemagic, isNot(contains('submit_to_testflight')));
+      expect(codemagic, isNot(contains('submit_beta_review')));
+      expect(codemagic, isNot(contains('submit_to_review')));
+    },
+  );
 
   test('iOS privacy and AdMob identifiers are configured for release', () {
     final infoPlist = File('ios/Runner/Info.plist').readAsStringSync();

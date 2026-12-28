@@ -46,8 +46,11 @@ Future<void> _run() async {
   await _wait(9);
   WidgetsBinding.instance.addTimingsCallback(_timings.addAll);
   await _measure('home', () => _wait(6));
+  final navigator = _navigator();
+  if (!navigator.mounted) return;
   final audio = ProviderScope.containerOf(
-    _navigator().context,
+    navigator.context,
+    listen: false,
   ).read(audioManagerProvider);
   for (final (level, sound) in const [
     (1, true),
