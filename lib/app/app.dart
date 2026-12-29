@@ -17,6 +17,7 @@ import '../features/intro/intro_screen.dart';
 import '../features/level_map/presentation/level_map_screen.dart';
 import '../features/settings/application/settings_controller.dart';
 import '../l10n/app_localizations.dart';
+import 'boot_screen.dart';
 import 'theme/bloom_theme.dart';
 
 final audioManagerProvider = Provider<AudioManager>(
@@ -27,7 +28,8 @@ final audioManagerProvider = Provider<AudioManager>(
 class HexaBloomApp extends ConsumerStatefulWidget {
   const HexaBloomApp({required this.catalog, super.key});
 
-  final LevelCatalog catalog;
+  /// Null while levels and graphics load alongside the opening animation.
+  final LevelCatalog? catalog;
 
   @override
   ConsumerState<HexaBloomApp> createState() => _HexaBloomAppState();
@@ -49,6 +51,7 @@ class _HexaBloomAppState extends ConsumerState<HexaBloomApp> {
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
+    final catalog = widget.catalog;
     ref
         .read(audioManagerProvider)
         .configure(music: settings.musicEnabled, sfx: settings.sfxEnabled);
@@ -71,29 +74,34 @@ class _HexaBloomAppState extends ConsumerState<HexaBloomApp> {
         child: child!,
       ),
       home: IntroGate(
+        film: GameFilm.opening,
         onDone: () => unawaited(_prepareAds()),
-        child: HomeScreen(catalog: widget.catalog),
+        child: catalog == null
+            ? const BootScreen()
+            : HomeScreen(catalog: catalog),
       ),
       onGenerateRoute: (settings) {
+        if (catalog == null) return null;
         if (settings.name == LevelMapScreen.routeName) {
-          return _bloomRoute(LevelMapScreen(catalog: widget.catalog));
+          return _bloomRoute(LevelMapScreen(catalog: catalog));
         }
         if (settings.name == AdventureScreen.routeName) {
           return _bloomRoute(const AdventureScreen());
         }
         if (settings.name == GardenScreen.routeName) {
-          return _bloomRoute(GardenScreen(catalog: widget.catalog));
+          return _bloomRoute(GardenScreen(catalog: catalog));
         }
         if (settings.name == ColorTowerScreen.routeName) {
           return _bloomRoute(const ColorTowerScreen());
         }
         if (settings.name == GameScreen.routeName) {
           final level = settings.arguments as int? ?? 1;
+          final game = GameScreen(
+            level: catalog.byNumber(level),
+            catalog: catalog,
+          );
           return _bloomRoute(
-            GameScreen(
-              level: widget.catalog.byNumber(level),
-              catalog: widget.catalog,
-            ),
+            level == 1 ? IntroGate(film: GameFilm.story, child: game) : game,
           );
         }
         return null;

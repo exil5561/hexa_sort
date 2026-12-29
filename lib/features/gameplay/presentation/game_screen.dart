@@ -11,6 +11,7 @@ import '../../../core/analytics/analytics_service.dart';
 import '../../../core/haptics/haptic_manager.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/dynamic_world_background.dart';
+import '../../intro/intro_screen.dart';
 import '../../level_engine/domain/experience_models.dart';
 import '../../level_engine/services/journey_tuner.dart';
 import '../../level_engine/services/player_experience_tracker.dart';
@@ -52,6 +53,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
   int _earnedStars = 0;
   int _attempt = 1;
   bool _endReported = false;
+  bool _lessonDismissed = false;
 
   HexaBloomGame get _game => _createdGame!;
   bool get _won => _session.status == GameSessionStatus.won;
@@ -214,6 +216,12 @@ class _GameScreenState extends ConsumerState<GameScreen>
     final progress = ref.watch(progressProvider);
     final insets = GameHud.insetsOf(context, boss: widget.level.isBoss);
     final playing = _session.status == GameSessionStatus.playing;
+    final lesson = _boosterLesson(progress);
+    final teaching =
+        widget.level.number <= 2 && playing && !_session.inputLocked;
+    final dragSteps = widget.level.number == 1 ? 2 : 1;
+    final playHeight =
+        MediaQuery.sizeOf(context).height - insets.top - insets.bottom;
     return PopScope(
       canPop: !playing || _paused,
       onPopInvokedWithResult: (didPop, _) {
@@ -231,20 +239,54 @@ class _GameScreenState extends ConsumerState<GameScreen>
             children: [
               IgnorePointer(
                 ignoring: _paused || !playing,
-                child: GameWidget(game: _game),
-              ),
-              GameHud(session: _session, rating: _rating, onPause: _pause),
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: ValueListenableBuilder(
-                  valueListenable: _game.targeting,
-                  builder: (context, targeting, _) => BoosterBar(
-                    targeting: targeting,
-                    progress: progress,
-                    onUse: _useBooster,
-                    onCancel: _game.cancelTargeting,
-                  ),
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: _game.beginTargetPress,
+                  onPointerUp: _game.endTargetPress,
+                  onPointerCancel: _game.cancelTargetPress,
+                  child: GameWidget(game: _game),
                 ),
+              ),
+              ValueListenableBuilder(
+                valueListenable: _game.targeting,
+                builder: (context, active, _) {
+                  final showTip =
+                      teaching &&
+                      active == null &&
+                      (lesson != null || _session.placements < dragSteps);
+                  // On short screens keep the first row of rocks visible.
+                  final compact = showTip && playHeight < 500;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      GameHud(
+                        session: _session,
+                        rating: _rating,
+                        onPause: _pause,
+                        showGoals: !compact,
+                      ),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: BoosterBar(
+                          targeting: active,
+                          session: _session,
+                          lesson: lesson,
+                          reducedMotion: settings.reducedMotion,
+                          progress: progress,
+                          onUse: _useBooster,
+                          onCancel: _game.cancelTargeting,
+                        ),
+                      ),
+                      if (showTip || (teaching && active != null))
+                        _tutorial(
+                          active,
+                          lesson,
+                          insets.top - (compact ? GameHud.goalSpace : 0),
+                          settings.reducedMotion,
+                        ),
+                    ],
+                  );
+                },
               ),
               if (_session.combo >= 2 && playing)
                 Positioned(
@@ -259,19 +301,6 @@ class _GameScreenState extends ConsumerState<GameScreen>
                     ),
                   ),
                 ),
-              if (widget.level.number == 1 &&
-                  _session.placements < 2 &&
-                  !_session.inputLocked &&
-                  playing)
-                TutorialHint(
-                  key: ValueKey('hint-${_session.placements}'),
-                  message: _session.placements == 0
-                      ? context.l10n.tutorialDrag
-                      : context.l10n.tutorialMatch,
-                  top: insets.top + 6,
-                  move: _game.suggestedMove,
-                  reducedMotion: settings.reducedMotion,
-                ),
               if (_paused)
                 PauseOverlay(
                   level: widget.level,
@@ -281,31 +310,101 @@ class _GameScreenState extends ConsumerState<GameScreen>
                   onSettings: () => showSettingsSheet(context),
                   onDebug: kDebugMode ? _showDebugPanel : null,
                 ),
-              if (_outcomeVisible && _won)
-                WinOverlay(
-                  level: widget.level.number,
-                  score: _session.score,
-                  stars: _earnedStars,
-                  reward: _reward ?? const Reward(),
-                  finalLevel: widget.level.number >= LevelCatalog.maximumLevel,
-                  reducedMotion: settings.reducedMotion,
-                  onNext: _next,
-                  onReplay: _restart,
-                ),
-              if (_outcomeVisible &&
-                  _session.status == GameSessionStatus.failed)
-                FailOverlay(
-                  session: _session,
-                  petals: progress.currency,
-                  reducedMotion: settings.reducedMotion,
-                  onContinue: _session.continueUsed ? null : _continueRun,
-                  onRetry: _restart,
-                  onHome: _home,
+              if (_outcomeVisible && !playing)
+                beforeResult(
+                  won: _won,
+                  finale: widget.level.number == 25,
+                  child: _won
+                      ? WinOverlay(
+                          level: widget.level.number,
+                          score: _session.score,
+                          stars: _earnedStars,
+                          reward: _reward ?? const Reward(),
+                          finalLevel:
+                              widget.level.number >= LevelCatalog.maximumLevel,
+                          reducedMotion: settings.reducedMotion,
+                          onNext: _next,
+                          onReplay: _restart,
+                        )
+                      : FailOverlay(
+                          session: _session,
+                          petals: progress.currency,
+                          reducedMotion: settings.reducedMotion,
+                          onContinue: _session.continueUsed
+                              ? null
+                              : _continueRun,
+                          onRetry: _restart,
+                          onHome: _home,
+                        ),
                 ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  BoosterType? _boosterLesson(PlayerProgress progress) {
+    if (_lessonDismissed || _session.inputLocked) return null;
+    if (widget.level.number == 1 &&
+        _session.placements == 0 &&
+        _session.board.stones.isNotEmpty &&
+        progress.boosterCount(BoosterType.hammer) > 0) {
+      return BoosterType.hammer;
+    }
+    if (widget.level.number == 2 &&
+        _session.placements == 1 &&
+        _session.board.stacks.keys.any(_session.canBrush) &&
+        progress.boosterCount(BoosterType.brush) > 0) {
+      return BoosterType.brush;
+    }
+    return null;
+  }
+
+  Widget _tutorial(
+    BoosterType? active,
+    BoosterType? lesson,
+    double top,
+    bool reducedMotion,
+  ) {
+    if (active != null) {
+      final board = _session.board;
+      final target = active == BoosterType.hammer
+          ? board.stones.firstOrNull ?? board.stacks.keys.firstOrNull
+          : board.stacks.keys.where(_session.canBrush).firstOrNull;
+      if (target == null) return const SizedBox.shrink();
+      final point = _game.board.targetPoint(target);
+      return Stack(
+        children: [
+          Positioned(
+            left: point.dx - 18,
+            top: point.dy - 8,
+            child: TapHand(reducedMotion: reducedMotion),
+          ),
+        ],
+      );
+    }
+    final l10n = context.l10n;
+    if (lesson != null) {
+      return BoosterLesson(
+        top: top,
+        message: lesson == BoosterType.hammer
+            ? l10n.teachHammer
+            : l10n.teachBrush,
+        onSkip: () => setState(() => _lessonDismissed = true),
+      );
+    }
+    final first = widget.level.number == 1;
+    return TutorialHint(
+      key: ValueKey('hint-${_session.placements}'),
+      message: !first
+          ? l10n.placeMixedStack
+          : _session.placements == 0
+          ? l10n.tutorialDrag
+          : l10n.tutorialMatch,
+      top: top + 6,
+      move: _game.suggestedMove,
+      reducedMotion: reducedMotion,
     );
   }
 
@@ -347,6 +446,9 @@ class _GameScreenState extends ConsumerState<GameScreen>
       _game.useShuffle();
     } else {
       _game.toggleTargeting(type);
+      if (_game.targeting.value == type && type == _boosterLesson(progress)) {
+        setState(() => _lessonDismissed = true);
+      }
     }
   }
 

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../../shared/widgets/bloom_ui.dart';
 import '../../garden/garden_decor.dart';
 
 /// A single animation clock keeps the jump, island drift and path in sync.
@@ -60,10 +61,11 @@ class _HomeIslandState extends State<HomeIsland>
       final h = math.min(box.maxHeight, w * 1.07);
       if (h < 100) {
         return Center(
-          child: IconButton(
-            tooltip: context.l10n.map,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
             onPressed: widget.onMap,
-            icon: const Icon(Icons.map_rounded, color: Colors.white),
+            icon: const Icon(Icons.map_rounded),
+            label: BloomTitle(context.l10n.map, size: 16),
           ),
         );
       }
@@ -82,9 +84,9 @@ class _HomeIslandState extends State<HomeIsland>
                 ),
               ),
               Positioned(
-                left: w * .12,
+                left: 0,
                 top: 0,
-                width: w * .8,
+                width: w,
                 height: h * .36,
                 child: Semantics(
                   button: true,
@@ -96,9 +98,9 @@ class _HomeIslandState extends State<HomeIsland>
                     onTap: widget.onMap,
                     child: Stack(
                       children: [
-                        for (final right in [false, true])
+                        for (final right in [false, true]) ...[
                           Positioned(
-                            left: w * (right ? .50 : .04),
+                            left: w * (right ? .62 : .12),
                             top: h * (right ? .094 : .008),
                             width: w * (right ? .28 : .23),
                             height: h * (right ? .25 : .20),
@@ -131,6 +133,18 @@ class _HomeIslandState extends State<HomeIsland>
                               ],
                             ),
                           ),
+                          Positioned(
+                            left: w * (right ? .56 : .035),
+                            top: h * (right ? .222 : .112),
+                            width: w * .40,
+                            height: h * .115,
+                            child: BloomTitle(
+                              right ? mapLabel : context.l10n.locked,
+                              size: (w * .067).clamp(14.0, 21.0),
+                              outline: const Color(0xFF490985),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

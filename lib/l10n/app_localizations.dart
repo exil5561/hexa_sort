@@ -138,6 +138,7 @@ class AppLocalizations {
   String get settings => _text('settings');
   String get play => _text('play');
   String get map => _text('map');
+  String get locked => _text('locked');
   String get themes => _text('themes');
   String get dailyRewardTitle => _text('dailyRewardTitle');
   String dailyRewardMessage(String amount) =>
@@ -170,6 +171,9 @@ class AppLocalizations {
       _replace('combo', {'label': label, 'count': count});
   String get tutorialDrag => _text('tutorialDrag');
   String get tutorialMatch => _text('tutorialMatch');
+  String get teachHammer => _text('teachHammer');
+  String get teachBrush => _text('teachBrush');
+  String get placeMixedStack => _text('placeMixedStack');
   String get gardenPaused => _text('gardenPaused');
   String get resume => _text('resume');
   String get restartLevel => _text('restartLevel');
@@ -325,6 +329,7 @@ const _englishTranslations = <String, String>{
   'settings': 'Settings',
   'play': 'PLAY',
   'map': 'Map',
+  'locked': 'Locked',
   'themes': 'Themes',
   'dailyRewardTitle': 'A little sunshine!',
   'dailyRewardMessage': 'Collect {amount} petals for today.',
@@ -386,6 +391,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Ayarlar',
     'play': 'OYNA',
     'map': 'Harita',
+    'locked': 'Kilitli',
     'themes': 'Temalar',
     'dailyRewardTitle': 'Biraz güneş ışığı!',
     'dailyRewardMessage': 'Bugün için {amount} taç yaprak topla.',
@@ -443,6 +449,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Einstellungen',
     'play': 'SPIELEN',
     'map': 'Karte',
+    'locked': 'Gesperrt',
     'themes': 'Themen',
     'dailyRewardTitle': 'Ein wenig Sonnenschein!',
     'dailyRewardMessage': 'Sammle heute {amount} Blütenblätter.',
@@ -499,6 +506,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Paramètres',
     'play': 'JOUER',
     'map': 'Carte',
+    'locked': 'Verrouillé',
     'themes': 'Thèmes',
     'dailyRewardTitle': 'Un peu de soleil !',
     'dailyRewardMessage': 'Ramassez {amount} pétales aujourd’hui.',
@@ -555,6 +563,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Ajustes',
     'play': 'JUGAR',
     'map': 'Mapa',
+    'locked': 'Bloqueado',
     'themes': 'Temas',
     'dailyRewardTitle': '¡Un poco de sol!',
     'dailyRewardMessage': 'Recoge {amount} pétalos hoy.',
@@ -611,6 +620,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Definições',
     'play': 'JOGAR',
     'map': 'Mapa',
+    'locked': 'Bloqueado',
     'themes': 'Temas',
     'dailyRewardTitle': 'Um pouco de sol!',
     'dailyRewardMessage': 'Recolha {amount} pétalas hoje.',
@@ -667,6 +677,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Impostazioni',
     'play': 'GIOCA',
     'map': 'Mappa',
+    'locked': 'Bloccato',
     'themes': 'Temi',
     'dailyRewardTitle': 'Un po’ di sole!',
     'dailyRewardMessage': 'Raccogli {amount} petali oggi.',
@@ -723,6 +734,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Instellingen',
     'play': 'SPELEN',
     'map': 'Kaart',
+    'locked': 'Vergrendeld',
     'themes': 'Thema’s',
     'dailyRewardTitle': 'Een beetje zonneschijn!',
     'dailyRewardMessage': 'Verzamel vandaag {amount} bloemblaadjes.',
@@ -779,6 +791,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Ustawienia',
     'play': 'GRAJ',
     'map': 'Mapa',
+    'locked': 'Zablokowane',
     'themes': 'Motywy',
     'dailyRewardTitle': 'Trochę słońca!',
     'dailyRewardMessage': 'Zbierz dziś {amount} płatków.',
@@ -835,6 +848,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Inställningar',
     'play': 'SPELA',
     'map': 'Karta',
+    'locked': 'Låst',
     'themes': 'Teman',
     'dailyRewardTitle': 'Lite solsken!',
     'dailyRewardMessage': 'Samla {amount} kronblad i dag.',
@@ -891,6 +905,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Innstillinger',
     'play': 'SPILL',
     'map': 'Kart',
+    'locked': 'Låst',
     'themes': 'Temaer',
     'dailyRewardTitle': 'Litt solskinn!',
     'dailyRewardMessage': 'Samle {amount} kronblader i dag.',
@@ -947,6 +962,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Indstillinger',
     'play': 'SPIL',
     'map': 'Kort',
+    'locked': 'Låst',
     'themes': 'Temaer',
     'dailyRewardTitle': 'Lidt solskin!',
     'dailyRewardMessage': 'Saml {amount} kronblade i dag.',
@@ -1003,6 +1019,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Asetukset',
     'play': 'PELAA',
     'map': 'Kartta',
+    'locked': 'Lukittu',
     'themes': 'Teemat',
     'dailyRewardTitle': 'Hieman auringonpaistetta!',
     'dailyRewardMessage': 'Kerää tänään {amount} terälehteä.',
@@ -1059,6 +1076,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Nastavení',
     'play': 'HRÁT',
     'map': 'Mapa',
+    'locked': 'Zamčeno',
     'themes': 'Motivy',
     'dailyRewardTitle': 'Trocha slunce!',
     'dailyRewardMessage': 'Dnes nasbírej {amount} okvětních lístků.',
@@ -1115,6 +1133,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'Настройки',
     'play': 'ИГРАТЬ',
     'map': 'Карта',
+    'locked': 'Закрыто',
     'themes': 'Темы',
     'dailyRewardTitle': 'Немного солнца!',
     'dailyRewardMessage': 'Соберите сегодня {amount} лепестков.',
@@ -1171,6 +1190,7 @@ final _translations = <String, Map<String, String>>{
     'settings': '設定',
     'play': 'プレイ',
     'map': 'マップ',
+    'locked': 'ロック中',
     'themes': 'テーマ',
     'dailyRewardTitle': '小さな陽だまり！',
     'dailyRewardMessage': '今日は花びらを{amount}枚集めよう。',
@@ -1226,6 +1246,7 @@ final _translations = <String, Map<String, String>>{
     'settings': '설정',
     'play': '플레이',
     'map': '지도',
+    'locked': '잠김',
     'themes': '테마',
     'dailyRewardTitle': '작은 햇살 선물!',
     'dailyRewardMessage': '오늘 꽃잎 {amount}개를 모으세요.',
@@ -1281,6 +1302,7 @@ final _translations = <String, Map<String, String>>{
     'settings': '设置',
     'play': '开始',
     'map': '地图',
+    'locked': '未解锁',
     'themes': '主题',
     'dailyRewardTitle': '一点阳光！',
     'dailyRewardMessage': '今天收集{amount}片花瓣。',
@@ -1336,6 +1358,7 @@ final _translations = <String, Map<String, String>>{
     'settings': '設定',
     'play': '開始',
     'map': '地圖',
+    'locked': '未解鎖',
     'themes': '主題',
     'dailyRewardTitle': '一點陽光！',
     'dailyRewardMessage': '今天收集{amount}片花瓣。',
@@ -1391,6 +1414,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'الإعدادات',
     'play': 'العب',
     'map': 'الخريطة',
+    'locked': 'مقفل',
     'themes': 'السمات',
     'dailyRewardTitle': 'قليل من أشعة الشمس!',
     'dailyRewardMessage': 'اجمع {amount} بتلة اليوم.',
@@ -1446,6 +1470,7 @@ final _translations = <String, Map<String, String>>{
     'settings': 'सेटिंग',
     'play': 'खेलें',
     'map': 'मानचित्र',
+    'locked': 'लॉक',
     'themes': 'थीम',
     'dailyRewardTitle': 'थोड़ी सी धूप!',
     'dailyRewardMessage': 'आज {amount} पंखुड़ियाँ इकट्ठी करें।',

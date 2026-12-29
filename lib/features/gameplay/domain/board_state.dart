@@ -56,12 +56,14 @@ class BoardState {
   final Set<HexCoordinate> blockedCells;
   final Map<HexCoordinate, StackModel> stacks;
 
-  /// Remaining hits for breakable stones. A blocked cell that is neither here
-  /// nor in [gloomCells] is permanent scenery.
+  /// Remaining bloom hits. Stones without a health entry need the hammer.
   final Map<HexCoordinate, int> stoneHealth;
 
   /// Cells covered by the Gloom. Always a subset of [blockedCells].
   final Set<HexCoordinate> gloomCells;
+
+  Iterable<HexCoordinate> get stones =>
+      blockedCells.where((cell) => !gloomCells.contains(cell));
 
   Iterable<HexCoordinate> get openCells => activeCells.where(isValidPlacement);
 
@@ -71,7 +73,7 @@ class BoardState {
     blockedCells.add(coordinate);
   }
 
-  /// Applies one bloom hit. Returns what happened, or null for scenery.
+  /// Applies one bloom hit. Returns null if the bloom has no effect.
   BoardEventType? damageObstacle(HexCoordinate coordinate) {
     if (gloomCells.remove(coordinate)) {
       blockedCells.remove(coordinate);

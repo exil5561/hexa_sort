@@ -461,7 +461,62 @@ class FailOverlay extends StatelessWidget {
   }
 }
 
-/// First-level help: a sentence and a hand that performs a real move.
+/// Optional first-use tip. Only the close button intercepts play.
+class BoosterLesson extends StatelessWidget {
+  const BoosterLesson({
+    required this.top,
+    required this.message,
+    required this.onSkip,
+    super.key,
+  });
+
+  final double top;
+  final String message;
+  final VoidCallback onSkip;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned(
+        top: top,
+        left: 14,
+        right: 14,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Stack(
+              alignment: AlignmentDirectional.centerEnd,
+              children: [
+                IgnorePointer(
+                  child: GlassPanel(
+                    tint: const Color(0xF2FFFFFF),
+                    padding: const EdgeInsetsDirectional.fromSTEB(16, 9, 46, 9),
+                    child: Text(
+                      message,
+                      style: const TextStyle(
+                        color: BloomColors.ink,
+                        fontSize: 15,
+                        height: 1.2,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  onPressed: onSkip,
+                  icon: const Icon(Icons.close_rounded, color: BloomColors.ink),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// Opening help: a sentence and a hand that performs a real move.
 class TutorialHint extends StatefulWidget {
   const TutorialHint({
     required this.message,

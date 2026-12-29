@@ -22,6 +22,29 @@ Future<void> main() async {
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final preferences = await SharedPreferences.getInstance();
   final saveGame = SaveGameRepository(preferences);
+  final audio = DeviceAudioManager();
+  runApp(
+    ProviderScope(
+      overrides: [
+        saveGameRepositoryProvider.overrideWithValue(saveGame),
+        audioManagerProvider.overrideWithValue(audio),
+      ],
+      child: FutureBuilder<LevelCatalog>(
+        future: _loadGame(saveGame),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            Error.throwWithStackTrace(snapshot.error!, snapshot.stackTrace!);
+          }
+          return HexaBloomApp(catalog: snapshot.data);
+        },
+      ),
+    ),
+  );
+}
+
+Future<LevelCatalog> _loadGame(SaveGameRepository saveGame) async {
+  // Let the opening player start initializing before building the atlas.
+  await WidgetsBinding.instance.endOfFrame;
   final savedProgress = PlayerProgress.fromJson(saveGame.loadProgress());
   final (catalog, _, _) = await (
     LevelCatalog.load(
@@ -33,14 +56,5 @@ Future<void> main() async {
     ShaderLibrary.load(),
     MaterialAtlas.shared(),
   ).wait;
-  final audio = DeviceAudioManager();
-  runApp(
-    ProviderScope(
-      overrides: [
-        saveGameRepositoryProvider.overrideWithValue(saveGame),
-        audioManagerProvider.overrideWithValue(audio),
-      ],
-      child: HexaBloomApp(catalog: catalog),
-    ),
-  );
+  return catalog;
 }

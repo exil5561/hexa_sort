@@ -79,6 +79,7 @@ class ColorTowerView extends StatefulWidget {
     required this.onDone,
     this.level,
     this.onResult,
+    this.resultBuilder,
     this.onLeave,
     this.onSound,
     this.demo = false,
@@ -98,6 +99,9 @@ class ColorTowerView extends StatefulWidget {
 
   /// Called once, as soon as the round is decided.
   final void Function({required bool won, required int petals})? onResult;
+
+  /// Allows the main app to play a film before the result controls appear.
+  final Widget Function(bool won, Widget result)? resultBuilder;
 
   /// Shows a button that leaves the round at any time.
   final VoidCallback? onLeave;
@@ -297,35 +301,48 @@ class _ColorTowerViewState extends State<ColorTowerView>
               onPressed: () => setState(() => _phase = _Phase.playing),
             ),
           if (_phase == _Phase.result)
-            _Card(
-              title: _won ? labels.won : labels.timeUp,
-              petals: petals,
-              button: _won ? labels.next : labels.again,
-              onPressed: () => widget.onDone(petals),
-            ),
-          if (widget.onLeave case final leave?)
-            SafeArea(
-              child: Align(
-                alignment: AlignmentDirectional.topStart,
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: IconButton.filled(
-                    tooltip: labels.leave,
-                    onPressed: leave,
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xF2FFFFFF),
-                      foregroundColor: const Color(0xFF3B2A66),
-                      minimumSize: const Size.square(50),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            _result(labels, petals)
+          else if (widget.onLeave case final leave?)
+            _leaveButton(labels, leave),
         ],
       ),
     );
   }
+
+  Widget _result(ColorTowerLabels labels, int petals) {
+    final result = Stack(
+      fit: StackFit.expand,
+      children: [
+        _Card(
+          title: _won ? labels.won : labels.timeUp,
+          petals: petals,
+          button: _won ? labels.next : labels.again,
+          onPressed: () => widget.onDone(petals),
+        ),
+        if (widget.onLeave case final leave?) _leaveButton(labels, leave),
+      ],
+    );
+    return widget.resultBuilder?.call(_won, result) ?? result;
+  }
+
+  Widget _leaveButton(ColorTowerLabels labels, VoidCallback leave) => SafeArea(
+    child: Align(
+      alignment: AlignmentDirectional.topStart,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: IconButton.filled(
+          tooltip: labels.leave,
+          onPressed: leave,
+          icon: const Icon(Icons.arrow_back_rounded),
+          style: IconButton.styleFrom(
+            backgroundColor: const Color(0xF2FFFFFF),
+            foregroundColor: const Color(0xFF3B2A66),
+            minimumSize: const Size.square(50),
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _playField(ColorTowerScene scene) => LayoutBuilder(
     builder: (context, constraints) {

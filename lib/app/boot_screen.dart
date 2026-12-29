@@ -7,35 +7,32 @@ class BootScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.ltr,
-    child: DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF070854), Color(0xFF1745CC), Color(0xFF280B80)],
-        ),
+    child: FilmFrame(
+      child: Image.asset(
+        'assets/images/home/opening.webp',
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
       ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset(
-              'assets/images/home/pip.webp',
-              width: 190,
-              height: 190,
-              cacheWidth: 570,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Hexa Bloom',
-              style: TextStyle(
-                fontFamily: 'NotoSans',
-                color: Colors.white,
-                fontSize: 36,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ],
+    ),
+  );
+}
+
+/// Share the crop between the loading poster and the first video frame.
+/// Leave room for the logo on tall phones and the portal on wide tablets.
+class FilmFrame extends StatelessWidget {
+  const FilmFrame({required this.child, this.maxRatio = .72, super.key});
+
+  final Widget child;
+  final double maxRatio;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: const Color(0xff0b1045),
+    child: LayoutBuilder(
+      builder: (context, box) => Center(
+        child: AspectRatio(
+          aspectRatio: (box.maxWidth / box.maxHeight).clamp(.48, maxRatio),
+          child: child,
         ),
       ),
     ),

@@ -18,6 +18,7 @@ import '../../shared/graphics3d/material_atlas.dart';
 import '../../shared/widgets/bloom_button.dart';
 import '../../shared/widgets/bloom_ui.dart';
 import '../../shared/widgets/pip_mascot.dart';
+import '../intro/intro_screen.dart';
 import '../progression/application/progress_controller.dart';
 import '../settings/application/settings_controller.dart';
 import 'adventure.dart';
@@ -698,7 +699,7 @@ class _AdventurePlayScreenState extends ConsumerState<AdventurePlayScreen>
   Widget _endCard(AppLocalizations l10n) {
     final won = _run.status == AdventureStatus.won;
     final last = _number == AdventureLevels.all.length;
-    return _Card(
+    final card = _Card(
       above: PipMascot(
         size: 150,
         mood: won ? PipMood.happy : PipMood.worried,
@@ -748,6 +749,7 @@ class _AdventurePlayScreenState extends ConsumerState<AdventurePlayScreen>
         _leave(l10n),
       ],
     );
+    return beforeResult(won: won, finale: last, child: card);
   }
 
   Widget _leave(AppLocalizations l10n) => TextButton(

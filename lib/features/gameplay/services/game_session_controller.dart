@@ -13,13 +13,13 @@ import 'tray_generator.dart';
 
 enum BoosterType {
   /// Smashes one stack, stone or Gloom cell.
-  hammer('hammer', 120, 4),
+  hammer('hammer', 120, 1),
 
   /// Replaces the remaining tray stacks.
   shuffle('shuffle', 80, 6),
 
   /// Paints a whole stack in its top colour.
-  brush('colorBrush', 150, 9);
+  brush('colorBrush', 150, 2);
 
   const BoosterType(this.saveKey, this.price, this.unlockLevel);
   final String saveKey;
@@ -243,10 +243,9 @@ class GameSessionController extends ChangeNotifier {
   bool canHammer(HexCoordinate coordinate) =>
       _canUseBooster &&
       (board.stackAt(coordinate) != null ||
-          board.gloomCells.contains(coordinate) ||
-          board.stoneHealth.containsKey(coordinate));
+          board.blockedCells.contains(coordinate));
 
-  /// Removes a stack or obstacle. Returns false when nothing can be hit.
+  /// A hammer breaks only the selected target, regardless of stone health.
   bool useHammer(HexCoordinate coordinate) {
     if (!canHammer(coordinate)) return false;
     if (board.stacks.remove(coordinate) == null) {

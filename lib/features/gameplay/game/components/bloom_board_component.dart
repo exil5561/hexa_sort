@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame/components.dart' hide Matrix4;
-import 'package:flame/events.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../shared/graphics/gloom_painter.dart';
@@ -29,7 +28,7 @@ class BoardInsets {
   static const trayHeight = 128.0;
 }
 
-class BloomBoardComponent extends PositionComponent with TapCallbacks {
+class BloomBoardComponent extends PositionComponent {
   BloomBoardComponent({
     required BoardState initialState,
     required this.reducedMotion,
@@ -38,7 +37,6 @@ class BloomBoardComponent extends PositionComponent with TapCallbacks {
     required this.colors,
     required this.insets,
     required this.goalPoint,
-    required this.onCellTapped,
   }) : _visualState = initialState.copy(),
        effects = BoardEffects(reducedMotion: reducedMotion),
        super(priority: 0);
@@ -52,7 +50,6 @@ class BloomBoardComponent extends PositionComponent with TapCallbacks {
 
   /// Where bloom petals fly to: the goal bar, or the Gloom on boss levels.
   final Offset Function() goalPoint;
-  final void Function(HexCoordinate coordinate) onCellTapped;
   final BoardEffects effects;
 
   final Map<HexCoordinate, Vector2> _centers = {};
@@ -73,6 +70,13 @@ class BloomBoardComponent extends PositionComponent with TapCallbacks {
   double get _layer => tileRadius * TileArt.layerHeight;
 
   Vector2 centerOf(HexCoordinate coordinate) => _centers[coordinate]!.clone();
+
+  Offset targetPoint(HexCoordinate coordinate) {
+    final stack = _visualState.stackAt(coordinate);
+    return stack == null
+        ? centerOf(coordinate).toOffset()
+        : _tileCenter(coordinate, stack.height - 1);
+  }
 
   Offset _tileCenter(HexCoordinate coordinate, int layer) {
     final center = _centers[coordinate]!;
@@ -172,6 +176,10 @@ class BloomBoardComponent extends PositionComponent with TapCallbacks {
   /// Finds the cell whose stack is under a tap, front row first.
   HexCoordinate? stackAt(Vector2 position) {
     for (final coordinate in _drawOrder.reversed) {
+      if (!_visualState.stacks.containsKey(coordinate) &&
+          !_visualState.blockedCells.contains(coordinate)) {
+        continue;
+      }
       final center = _centers[coordinate]!;
       final height = (_visualState.stackAt(coordinate)?.height ?? 0) * _layer;
       if ((position.x - center.x).abs() < cellRadius * .8 &&
@@ -183,13 +191,9 @@ class BloomBoardComponent extends PositionComponent with TapCallbacks {
     return null;
   }
 
-  @override
-  bool containsLocalPoint(Vector2 point) => targetFilter != null;
-
-  @override
-  void onTapUp(TapUpEvent event) {
-    final coordinate = stackAt(event.localPosition);
-    if (coordinate != null) onCellTapped(coordinate);
+  HexCoordinate? targetAt(Offset position) {
+    final point = Vector2(position.dx, position.dy);
+    return stackAt(point) ?? _nearest(point);
   }
 
   void setDrag({
@@ -466,7 +470,8 @@ class BloomBoardComponent extends PositionComponent with TapCallbacks {
             ..strokeWidth = cellRadius * .1
             ..color = Colors.white,
         );
-    } else if (targetFilter?.call(coordinate) ?? false) {
+    } else if (!_visualState.stacks.containsKey(coordinate) &&
+        (targetFilter?.call(coordinate) ?? false)) {
       canvas.drawPath(
         roundedHex(cellRadius * (1 + wave * .04), corner: .22).shift(center),
         Paint()
@@ -590,7 +595,15 @@ class BloomBoardComponent extends PositionComponent with TapCallbacks {
           ..blendMode = BlendMode.plus,
       );
     }
-    if (highlighted) {
+    if (targetFilter?.call(coordinate) ?? false) {
+      canvas.drawPath(
+        roundedHex(tileRadius * 1.04, corner: .28).shift(top),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = tileRadius * .11
+          ..color = const Color(0xFFFFE27A),
+      );
+    } else if (highlighted) {
       final wave = .5 + .5 * math.sin(_time * 8);
       final completes =
           stack.topRunCount + _draggedRun >= 10 || _previewTotal() >= 10;

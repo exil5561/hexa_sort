@@ -8,6 +8,7 @@ import '../../core/ads/ad_mob_interstitial_service.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/audio/audio_manager.dart';
 import '../../l10n/app_localizations.dart';
+import '../intro/intro_screen.dart';
 import '../progression/application/progress_controller.dart';
 import 'color_tower_view.dart';
 import 'tower_levels.dart';
@@ -111,6 +112,8 @@ class _ColorTowerScreenState extends ConsumerState<ColorTowerScreen> {
         ),
         onSound: (name) => unawaited(_audio.sfx(name, volume: .6)),
         onResult: _onResult,
+        resultBuilder: (won, result) =>
+            beforeResult(won: won, finale: _level.boss, child: result),
         onLeave: () => Navigator.pop(context),
         onDone: _finishRound,
       ),

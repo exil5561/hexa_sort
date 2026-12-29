@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 
 import '../../../core/audio/audio_manager.dart';
 import '../../../core/haptics/haptic_manager.dart';
@@ -54,6 +55,7 @@ class HexaBloomGame extends FlameGame {
 
   /// The booster that is waiting for the player to pick a target.
   final ValueNotifier<BoosterType?> targeting = ValueNotifier(null);
+  (int, HexCoordinate?)? _targetPress;
 
   /// How much colour the Gloom currently drains from the sky, 0 to 1.
   final ValueNotifier<double> gloom = ValueNotifier(0);
@@ -98,7 +100,6 @@ class HexaBloomGame extends FlameGame {
       colors: session.level.availableColors,
       insets: () => _insets,
       goalPoint: _goalPoint,
-      onCellTapped: _targetCell,
     );
     if (hasPond) {
       add(
@@ -305,7 +306,10 @@ class HexaBloomGame extends FlameGame {
   /// Arms a targeted booster, or puts it away when it is already armed.
   void toggleTargeting(BoosterType type) {
     if (targeting.value == type) return cancelTargeting();
-    if (_resolving || session.inputLocked) return;
+    if (!isLoaded || _resolving || session.inputLocked || board.dragActive) {
+      return;
+    }
+    _targetPress = null;
     targeting.value = type;
     board.targetFilter = type == BoosterType.brush
         ? session.canBrush
@@ -314,13 +318,39 @@ class HexaBloomGame extends FlameGame {
   }
 
   void cancelTargeting() {
+    _targetPress = null;
     targeting.value = null;
-    board.targetFilter = null;
+    if (isLoaded) board.targetFilter = null;
   }
 
-  Future<void> _targetCell(HexCoordinate coordinate) async {
+  // A finger can travel past the tap recognizer's limit on a single rock.
+  // Commit only if the same finger lifts on the cell it pressed.
+  void beginTargetPress(PointerDownEvent event) {
+    if (targeting.value == null || event.buttons != kPrimaryButton) return;
+    _targetPress ??= (event.pointer, board.targetAt(event.localPosition));
+  }
+
+  void cancelTargetPress(PointerCancelEvent event) {
+    if (_targetPress?.$1 == event.pointer) _targetPress = null;
+  }
+
+  void endTargetPress(PointerUpEvent event) {
+    final press = _targetPress;
+    if (press == null || press.$1 != event.pointer) return;
+    _targetPress = null;
+    final cell = board.targetAt(event.localPosition);
+    if (cell == press.$2) unawaited(_targetCell(cell));
+  }
+
+  Future<void> _targetCell(HexCoordinate? coordinate) async {
     final type = targeting.value;
     if (type == null) return;
+    if (coordinate == null ||
+        !(board.targetFilter?.call(coordinate) ?? false)) {
+      unawaited(audio.sfx('invalid', volume: .45));
+      unawaited(haptics.invalid());
+      return;
+    }
     if (type == BoosterType.hammer) {
       if (!session.useHammer(coordinate)) return;
       cancelTargeting();

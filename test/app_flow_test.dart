@@ -13,9 +13,12 @@ import 'package:hexa_bloom/features/color_tower/color_tower_view.dart';
 import 'package:hexa_bloom/features/garden/garden_screen.dart';
 import 'package:hexa_bloom/features/gameplay/data/level_catalog.dart';
 import 'package:hexa_bloom/features/gameplay/game/hexa_bloom_game.dart';
+import 'package:hexa_bloom/features/gameplay/presentation/game_hud.dart';
 import 'package:hexa_bloom/features/gameplay/presentation/game_overlays.dart';
 import 'package:hexa_bloom/features/gameplay/presentation/game_screen.dart';
+import 'package:hexa_bloom/features/gameplay/services/game_session_controller.dart';
 import 'package:hexa_bloom/features/level_map/presentation/level_map_screen.dart';
+import 'package:hexa_bloom/features/progression/application/progress_controller.dart';
 import 'package:hexa_bloom/features/settings/application/settings_controller.dart';
 import 'package:hexa_bloom/features/shop/shop_sheet.dart';
 import 'package:hexa_bloom/features/story/story_overlay.dart';
@@ -60,6 +63,178 @@ class _NoAds implements AdMobPrivacyService {
 }
 
 void main() {
+  for (final level in [1, 2, 3, 17]) {
+    testWidgets('booster taps and guidance on level $level', (tester) async {
+      tester.view.devicePixelRatio = level == 3 ? 3 : 1;
+      tester.view.physicalSize = switch (level) {
+        1 => const Size(320, 568),
+        3 => const Size(1080, 2412),
+        _ => const Size(390, 844),
+      };
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      late SaveGameRepository repository;
+      late LevelCatalog catalog;
+      await tester.runAsync(() async {
+        repository = SaveGameRepository(await SharedPreferences.getInstance());
+        await repository.saveProgress(
+          PlayerProgress(
+            currentLevel: level,
+            seenStories: {'wake', 'stone', 'gloom'},
+          ).toJson(),
+        );
+        catalog = await LevelCatalog.load(
+          ensureThrough: 17,
+          useBundledJourney: true,
+        );
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            saveGameRepositoryProvider.overrideWithValue(repository),
+            audioManagerProvider.overrideWithValue(_RecordingAudio()),
+            analyticsProvider.overrideWithValue(_RecordingAnalytics()),
+            adMobPrivacyServiceProvider.overrideWithValue(_NoAds()),
+          ],
+          child: MaterialApp(
+            supportedLocales: BloomLocales.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            locale: const Locale('tr'),
+            home: GameScreen(level: catalog.byNumber(level), catalog: catalog),
+          ),
+        ),
+      );
+      Future<void> advance() async {
+        for (var i = 0; i < 14; i++) {
+          await tester.pump(const Duration(milliseconds: 32));
+        }
+      }
+
+      await advance();
+      final game = tester
+          .widget<GameWidget<HexaBloomGame>>(
+            find.byType(GameWidget<HexaBloomGame>),
+          )
+          .game!;
+      final l10n = tester.element(find.byType(GameScreen)).l10n;
+      final board = game.session.board;
+      final hammer = find.byIcon(Icons.gavel_rounded);
+      final brush = find.byIcon(Icons.brush_rounded);
+      final hand = find.byType(TapHand);
+      Offset fingertip() => tester.getTopLeft(hand) + const Offset(18, 8);
+      if (level == 2) {
+        expect(find.text(l10n.placeMixedStack), findsOneWidget);
+        await tester.tap(brush);
+        await advance();
+        expect(game.canDrag, isTrue);
+        final move = game.suggestedMove()!;
+        await tester.timedDragFrom(
+          move.$1,
+          move.$2 - move.$1,
+          const Duration(milliseconds: 300),
+        );
+        await advance();
+        final target = board.stacks.keys.single;
+        final stack = board.stackAt(target)!;
+        expect(stack.distinctColorCount, greaterThan(1));
+        expect(find.text(l10n.teachBrush), findsOneWidget);
+        expect(tester.getRect(brush).contains(fingertip()), isTrue);
+        await tester.tapAt(fingertip());
+        await advance();
+        expect(game.targeting.value, BoosterType.brush);
+        expect(fingertip(), game.board.targetPoint(target));
+        await tester.tapAt(
+          game.board.centerOf(board.stoneHealth.keys.first).toOffset(),
+        );
+        await advance();
+        expect(game.session.boostersUsed, 0);
+        await tester.tapAt(fingertip());
+        await advance();
+        expect(
+          board.stackAt(target)?.colorsBottomToTop,
+          List.filled(stack.height, stack.topColor),
+        );
+        expect(
+          repository.loadProgress()['boosters'],
+          containsPair('colorBrush', 1),
+        );
+      } else {
+        if (level == 1) {
+          expect(find.text(l10n.teachHammer), findsOneWidget);
+          expect(tester.getRect(hammer).contains(fingertip()), isTrue);
+          await tester.tapAt(fingertip());
+        } else {
+          expect(hand, findsNothing);
+          await tester.tap(hammer);
+        }
+        await advance();
+        expect(game.targeting.value, BoosterType.hammer);
+        final target = board.stoneHealth.keys.first;
+        final center = game.board.centerOf(target).toOffset();
+        if (level == 1) expect(fingertip(), center);
+        if (level == 3) {
+          final other = board.stoneHealth.keys.last;
+          final cancelled = await tester.startGesture(center);
+          await cancelled.cancel();
+          final slide = await tester.startGesture(center);
+          await slide.moveTo(game.board.targetPoint(other));
+          await slide.up();
+          await advance();
+          expect(game.session.boostersUsed, 0);
+          expect(game.targeting.value, BoosterType.hammer);
+          expect(board.stoneHealth, hasLength(2));
+
+          // The finger can move while remaining on the highlighted rock.
+          final finger = await tester.startGesture(
+            center - const Offset(10, 0),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+          await finger.moveTo(center + const Offset(10, 0));
+          await finger.up();
+          expect(board.stoneHealth.keys, [other]);
+        } else {
+          await tester.tapAt(
+            level == 1
+                ? fingertip()
+                : center + Offset(.83 * game.board.cellRadius, 0),
+          );
+        }
+        await advance();
+        expect(board.isValidPlacement(target), isTrue);
+        expect(
+          repository.loadProgress()['boosters'],
+          containsPair('hammer', 2),
+        );
+      }
+      await advance();
+      expect(game.session.boostersUsed, 1);
+      expect(game.targeting.value, isNull);
+      expect(hand, findsNothing);
+      if (level == 3) {
+        final remaining = board.stones.single;
+        final point = game.board.targetPoint(remaining);
+        await tester.tapAt(point);
+        await advance();
+        expect(board.stones.single, remaining);
+        expect(game.session.boostersUsed, 1);
+
+        await tester.tap(hammer);
+        await advance();
+        await tester.tapAt(point);
+        await advance();
+        expect(board.stones, isEmpty);
+        expect(board.isValidPlacement(remaining), isTrue);
+        expect(game.session.boostersUsed, 2);
+        expect(game.targeting.value, isNull);
+        expect(
+          repository.loadProgress()['boosters'],
+          containsPair('hammer', 1),
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   for (final width in const [320.0, 390.0]) {
     testWidgets('one tap on the home screen starts each game at $width', (
       tester,
@@ -160,11 +335,19 @@ void main() {
       expect(find.byType(ShopSheet), findsOneWidget);
       Navigator.pop(tester.element(find.byType(ShopSheet)));
       await settle(6);
-      await tester.tap(find.byIcon(Icons.map_rounded));
-      await settle(8);
-      expect(find.byType(LevelMapScreen), findsOneWidget);
-      Navigator.pop(tester.element(find.byType(LevelMapScreen)));
-      await settle(8);
+      final mapIcon = find.byIcon(Icons.map_rounded);
+      final labels = tester.element(mapIcon).l10n;
+      for (final target in [
+        mapIcon,
+        find.text(labels.map).last,
+        find.text(labels.locked).last,
+      ]) {
+        await tester.tap(target);
+        await settle(8);
+        expect(find.byType(LevelMapScreen), findsOneWidget);
+        Navigator.pop(tester.element(find.byType(LevelMapScreen)));
+        await settle(8);
+      }
 
       // The quests lead to a game, and the garden is one tap away.
       await tester.tap(find.byIcon(Icons.checklist_rounded));

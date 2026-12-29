@@ -21,21 +21,24 @@ class GameHud extends StatelessWidget {
     required this.session,
     required this.rating,
     required this.onPause,
+    this.showGoals = true,
     super.key,
   });
 
   final GameSessionController session;
   final StarRating rating;
   final VoidCallback onPause;
+  final bool showGoals;
 
   static const _rowHeight = 60.0;
   static const _goalHeight = 42.0;
+  static const goalSpace = _goalHeight + 10;
 
   /// Space the board leaves free for the HUD and the booster bar.
   static BoardInsets insetsOf(BuildContext context, {required bool boss}) {
     final padding = MediaQuery.paddingOf(context);
     return BoardInsets(
-      top: padding.top + 8 + _rowHeight + 8 + _goalHeight + 10,
+      top: padding.top + 8 + _rowHeight + 8 + goalSpace,
       bottom: math.max(padding.bottom, 10) + BoosterBar.height + 8,
       boss: boss ? 104 : 0,
     );
@@ -77,29 +80,30 @@ class GameHud extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              SizedBox(
-                height: _goalHeight,
-                child: session.level.isBoss
-                    ? _BossHealth(session: session)
-                    : FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (final objective in session.level.objectives)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
+              if (showGoals)
+                SizedBox(
+                  height: _goalHeight,
+                  child: session.level.isBoss
+                      ? _BossHealth(session: session)
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              for (final objective in session.level.objectives)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  child: GoalChip(
+                                    objective: objective,
+                                    value: session.objectiveValue(objective),
+                                  ),
                                 ),
-                                child: GoalChip(
-                                  objective: objective,
-                                  value: session.objectiveValue(objective),
-                                ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-              ),
+                ),
             ],
           ),
         ),
@@ -500,6 +504,9 @@ class _SymbolPainter extends CustomPainter {
 class BoosterBar extends StatelessWidget {
   const BoosterBar({
     required this.targeting,
+    required this.session,
+    required this.lesson,
+    required this.reducedMotion,
     required this.progress,
     required this.onUse,
     required this.onCancel,
@@ -509,9 +516,24 @@ class BoosterBar extends StatelessWidget {
   static const height = 72.0;
 
   final BoosterType? targeting;
+  final GameSessionController session;
+  final BoosterType? lesson;
+  final bool reducedMotion;
   final PlayerProgress progress;
   final void Function(BoosterType type) onUse;
   final VoidCallback onCancel;
+
+  String? _missingTarget(BuildContext context, BoosterType type) {
+    if (progress.boosterCount(type) == 0) return null;
+    final cells = session.board.activeCells;
+    return switch (type) {
+      BoosterType.brush when !cells.any(session.canBrush) =>
+        context.l10n.placeMixedStack,
+      BoosterType.hammer when !cells.any(session.canHammer) =>
+        context.l10n.tutorialDrag,
+      _ => null,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -539,10 +561,11 @@ class BoosterBar extends StatelessWidget {
                           Expanded(
                             child: Text(
                               context.l10n.boosterHint(active.saveKey),
-                              maxLines: 2,
+                              maxLines: 3,
                               style: const TextStyle(
                                 color: BloomColors.ink,
                                 fontSize: 15,
+                                height: 1.12,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -567,11 +590,24 @@ class BoosterBar extends StatelessWidget {
                       for (final type in BoosterType.values)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 11),
-                          child: _BoosterButton(
-                            type: type,
-                            count: progress.boosterCount(type),
-                            unlocked: progress.currentLevel >= type.unlockLevel,
-                            onTap: () => onUse(type),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              _BoosterButton(
+                                type: type,
+                                count: progress.boosterCount(type),
+                                unlocked:
+                                    progress.currentLevel >= type.unlockLevel,
+                                missingTarget: _missingTarget(context, type),
+                                onTap: () => onUse(type),
+                              ),
+                              if (lesson == type)
+                                Positioned(
+                                  left: height / 2 - 18,
+                                  top: height / 2 - 8,
+                                  child: TapHand(reducedMotion: reducedMotion),
+                                ),
+                            ],
                           ),
                         ),
                     ],
@@ -588,17 +624,23 @@ class _BoosterButton extends StatelessWidget {
     required this.type,
     required this.count,
     required this.unlocked,
+    required this.missingTarget,
     required this.onTap,
   });
 
   final BoosterType type;
   final int count;
   final bool unlocked;
+  final String? missingTarget;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final enabled = unlocked && missingTarget == null;
+    final hint = unlocked
+        ? missingTarget ?? l10n.boosterHint(type.saveKey)
+        : l10n.unlocksAt(context.formatGameNumber(type.unlockLevel));
     final badge = !unlocked
         ? context.formatGameNumber(type.unlockLevel)
         : count == 0
@@ -606,20 +648,17 @@ class _BoosterButton extends StatelessWidget {
         : context.formatGameNumber(count);
     return Semantics(
       button: unlocked,
-      label: unlocked
-          ? '${l10n.boosterName(type.saveKey)}, $count'
-          : l10n.unlocksAt('${type.unlockLevel}'),
+      label: enabled ? '${l10n.boosterName(type.saveKey)}, $count' : hint,
       excludeSemantics: true,
-      onTap: unlocked ? onTap : null,
+      onTap: enabled ? onTap : null,
       child: Tooltip(
-        message: unlocked
-            ? l10n.boosterHint(type.saveKey)
-            : l10n.unlocksAt(context.formatGameNumber(type.unlockLevel)),
-        triggerMode: unlocked
+        message: hint,
+        triggerMode: enabled
             ? TooltipTriggerMode.longPress
             : TooltipTriggerMode.tap,
         child: GestureDetector(
-          onTap: unlocked ? onTap : null,
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? onTap : null,
           child: SizedBox.square(
             dimension: BoosterBar.height,
             child: Stack(
@@ -676,6 +715,61 @@ class _BoosterButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The fingertip sits 18 px from the left and 8 px from the top.
+class TapHand extends StatelessWidget {
+  const TapHand({required this.reducedMotion, super.key});
+  final bool reducedMotion;
+
+  @override
+  Widget build(BuildContext context) {
+    const hand = Icon(
+      Icons.touch_app_rounded,
+      color: Colors.white,
+      size: 44,
+      shadows: [
+        Shadow(color: Color(0xFF232454), blurRadius: 6),
+        Shadow(color: Color(0xFF232454), offset: Offset(0, 3)),
+      ],
+    );
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: reducedMotion ? hand : _TappingMotion(child: hand),
+      ),
+    );
+  }
+}
+
+class _TappingMotion extends StatefulWidget {
+  const _TappingMotion({required this.child});
+  final Widget child;
+
+  @override
+  State<_TappingMotion> createState() => _TappingMotionState();
+}
+
+class _TappingMotionState extends State<_TappingMotion>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 550),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SlideTransition(
+    position: Tween(
+      begin: Offset.zero,
+      end: const Offset(.06, .16),
+    ).animate(_controller.drive(CurveTween(curve: Curves.easeInOut))),
+    child: widget.child,
+  );
 }
 
 class ComboLabel extends StatelessWidget {

@@ -158,7 +158,7 @@ class LevelDefinition {
   final bool generated;
   final Map<String, dynamic> debugMetadata;
 
-  /// Adjacent blooms needed to break a stone. Zero keeps stones permanent.
+  /// Adjacent blooms needed to break a stone. Zero requires a hammer.
   final int stoneDurability;
 
   /// Placements without a bloom before the Gloom takes an empty bed.

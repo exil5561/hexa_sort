@@ -22,12 +22,28 @@ void main() {
       expect(session.board.isValidPlacement(_stone), isTrue);
     });
 
-    test('durability zero keeps blocked cells as scenery', () {
-      final session = _session(blocked: {_stone}, durability: 0);
-      expect(_bloomAt(session, _center), isEmpty);
-      expect(session.useHammer(_stone), isFalse);
-      expect(session.board.blockedCells, {_stone});
-    });
+    for (final durability in [0, 1, 2]) {
+      test(
+        'one hammer breaks only the selected rock at durability $durability',
+        () {
+          const other = HexCoordinate(0, 1);
+          final session = _session(
+            blocked: {_stone, other},
+            durability: durability,
+          );
+          if (durability == 0) expect(_bloomAt(session, _center), isEmpty);
+          expect(session.useHammer(_stone), isTrue);
+          expect(session.board.isValidPlacement(_stone), isTrue);
+          expect(session.board.blockedCells, {other});
+          expect(
+            session.board.stoneHealth[other],
+            durability == 0 ? null : durability,
+          );
+          expect(session.useHammer(_stone), isFalse);
+          expect(session.boostersUsed, 1);
+        },
+      );
+    }
   });
 
   group('gloom', () {

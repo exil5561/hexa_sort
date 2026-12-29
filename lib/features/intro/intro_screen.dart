@@ -6,20 +6,49 @@ import 'package:video_player/video_player.dart';
 
 import '../../app/app.dart';
 import '../../app/boot_screen.dart';
+import '../../core/audio/audio_manager.dart';
 import '../../l10n/app_localizations.dart';
 import '../progression/application/progress_controller.dart';
 import '../settings/application/settings_controller.dart';
 
-/// Plays the opening film once for every player, then shows [child].
+enum GameFilm {
+  opening('assets/video/opening.mp4'),
+  story('assets/video/intro.mp4'),
+  defeat('assets/video/defeat.mp4'),
+  finale('assets/video/final.mp4');
+
+  const GameFilm(this.asset);
+  final String asset;
+}
+
+/// A result is already recorded before its film begins. Ordinary wins go
+/// straight to the reward card.
+Widget beforeResult({
+  required bool won,
+  required bool finale,
+  required Widget child,
+}) {
+  if (won && !finale) return child;
+  return IntroGate(film: won ? GameFilm.finale : GameFilm.defeat, child: child);
+}
+
+/// Mount the next screen only after the film, so the level clock and
+/// tutorial cannot start underneath it.
 class IntroGate extends ConsumerStatefulWidget {
-  const IntroGate({required this.child, required this.onDone, super.key});
+  const IntroGate({
+    required this.child,
+    required this.film,
+    this.onDone,
+    super.key,
+  });
 
   static const storyId = 'intro';
 
   final Widget child;
+  final GameFilm film;
 
   /// Called once when [child] takes over, with or without a film before it.
-  final VoidCallback onDone;
+  final VoidCallback? onDone;
 
   @override
   ConsumerState<IntroGate> createState() => _IntroGateState();
@@ -28,27 +57,44 @@ class IntroGate extends ConsumerStatefulWidget {
 class _IntroGateState extends ConsumerState<IntroGate>
     with SingleTickerProviderStateMixin {
   late final AnimationController _cover;
-  late bool _playing = !ref
-      .read(progressProvider)
-      .seenStories
-      .contains(IntroGate.storyId);
-  late bool _covered = _playing;
+  late bool _playing;
+  late bool _covered;
+  AudioManager? _pausedAudio;
 
   @override
   void initState() {
     super.initState();
+    final seen =
+        widget.film == GameFilm.story &&
+        ref.read(progressProvider).seenStories.contains(IntroGate.storyId);
+    _playing = !seen && !ref.read(settingsProvider).reducedMotion;
+    _covered = _playing;
     _cover = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 600),
+      duration: Duration(
+        milliseconds: widget.film == GameFilm.opening ? 350 : 220,
+      ),
       value: 1,
     );
     if (!_playing) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onDone());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onDone?.call();
+      });
+    } else if (widget.film != GameFilm.opening) {
+      _pausedAudio = ref.read(audioManagerProvider);
+      unawaited(_pausedAudio!.pauseAll());
     }
+  }
+
+  void _resumeAudio() {
+    final audio = _pausedAudio;
+    _pausedAudio = null;
+    if (audio != null) unawaited(audio.resumeAll());
   }
 
   @override
   void dispose() {
+    _resumeAudio();
     _cover.dispose();
     super.dispose();
   }
@@ -63,10 +109,11 @@ class _IntroGateState extends ConsumerState<IntroGate>
       await WidgetsBinding.instance.endOfFrame;
     }
     if (!mounted) return;
+    _resumeAudio();
     await _cover.reverse().orCancel.catchError((Object _) {});
     if (!mounted) return;
     setState(() => _covered = false);
-    widget.onDone();
+    widget.onDone?.call();
   }
 
   @override
@@ -75,17 +122,17 @@ class _IntroGateState extends ConsumerState<IntroGate>
     children: [
       if (!_playing) KeyedSubtree(key: const ValueKey(0), child: widget.child),
       if (_covered)
-        IgnorePointer(
+        FadeTransition(
           key: const ValueKey(1),
-          ignoring: !_playing,
-          child: FadeTransition(
-            opacity: _cover,
-            child: IntroScreen(
-              onStarted: () => ref
-                  .read(progressProvider.notifier)
-                  .markStorySeen(const [IntroGate.storyId]),
-              onFinished: _finish,
-            ),
+          opacity: _cover,
+          child: IntroScreen(
+            film: widget.film,
+            onStarted: widget.film == GameFilm.story
+                ? () => ref.read(progressProvider.notifier).markStorySeen(
+                    const [IntroGate.storyId, 'wake'],
+                  )
+                : null,
+            onFinished: _finish,
           ),
         ),
     ],
@@ -102,6 +149,7 @@ Future<void> replayIntro(BuildContext context, WidgetRef ref) async {
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 400),
         pageBuilder: (context, _, _) => IntroScreen(
+          film: GameFilm.story,
           onFinished: () {
             // The back button may already be closing this page.
             if (ModalRoute.of(context)?.isCurrent ?? false) {
@@ -121,10 +169,14 @@ Future<void> replayIntro(BuildContext context, WidgetRef ref) async {
 /// The opening film across the whole screen. A tap skips it, and a film that
 /// cannot be played ends at once instead of holding up the game.
 class IntroScreen extends ConsumerStatefulWidget {
-  const IntroScreen({required this.onFinished, this.onStarted, super.key});
+  const IntroScreen({
+    required this.film,
+    required this.onFinished,
+    this.onStarted,
+    super.key,
+  });
 
-  static const asset = 'assets/video/intro.mp4';
-
+  final GameFilm film;
   final VoidCallback? onStarted;
   final VoidCallback onFinished;
 
@@ -133,8 +185,8 @@ class IntroScreen extends ConsumerStatefulWidget {
 }
 
 class _IntroScreenState extends ConsumerState<IntroScreen> {
-  final VideoPlayerController _video = VideoPlayerController.asset(
-    IntroScreen.asset,
+  late final VideoPlayerController _video = VideoPlayerController.asset(
+    widget.film.asset,
     videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
   );
   Timer? _hintTimer;
@@ -158,20 +210,22 @@ class _IntroScreenState extends ConsumerState<IntroScreen> {
       );
       if (!mounted) return;
       _video.addListener(_watch);
-      await _video.play();
+      await _video.play().timeout(const Duration(seconds: 4));
     } on Object catch (error) {
       debugPrint('The intro could not be played: $error');
       _finish();
       return;
     }
-    if (!mounted) return;
+    if (!mounted || _finished) return;
     widget.onStarted?.call();
     setState(() => _ready = true);
-    // Taps count only once the hint is there, so that an impatient tap on the
-    // loading screen does not cost the player the film.
-    _hintTimer = Timer(const Duration(milliseconds: 1200), () {
-      if (mounted) setState(() => _hint = true);
-    });
+    // Ignore the tap that opened the route. Keep short films free of text.
+    _hintTimer = Timer(
+      Duration(milliseconds: widget.film == GameFilm.story ? 1200 : 450),
+      () {
+        if (mounted) setState(() => _hint = true);
+      },
+    );
   }
 
   void _watch() {
@@ -212,37 +266,96 @@ class _IntroScreenState extends ConsumerState<IntroScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              const BootScreen(),
+              if (widget.film == GameFilm.opening)
+                const BootScreen()
+              else if (widget.film == GameFilm.story)
+                const ColoredBox(color: Color(0xff151439)),
               AnimatedOpacity(
                 opacity: _ready ? 1 : 0,
-                duration: const Duration(milliseconds: 350),
+                // The opening poster is frame zero. Crossfading would leave
+                // stationary copies of the tiles over their moving trails.
+                duration: widget.film == GameFilm.opening
+                    ? Duration.zero
+                    : const Duration(milliseconds: 140),
                 child: _ready
-                    ? ClipRect(
-                        child: FittedBox(
-                          fit: BoxFit.cover,
-                          // Wide tablets lose more of the empty lower sky.
-                          alignment: const Alignment(0, -.5),
-                          child: SizedBox.fromSize(
-                            size: _video.value.size,
-                            child: VideoPlayer(_video),
+                    ? FilmFrame(
+                        maxRatio: widget.film == GameFilm.finale ? .60 : .72,
+                        child: ClipRect(
+                          child: FittedBox(
+                            fit: BoxFit.cover,
+                            alignment: widget.film == GameFilm.story
+                                ? const Alignment(0, -.5)
+                                : Alignment.center,
+                            child: SizedBox.fromSize(
+                              size: _video.value.size,
+                              child: VideoPlayer(_video),
+                            ),
                           ),
                         ),
                       )
                     : const SizedBox.expand(),
               ),
-              SafeArea(
-                minimum: const EdgeInsets.all(20),
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: AnimatedOpacity(
-                    opacity: _hint ? 1 : 0,
-                    duration: const Duration(milliseconds: 400),
-                    child: _SkipHint(skip),
+              if (_ready &&
+                  !_finished &&
+                  (widget.film == GameFilm.story ||
+                      widget.film == GameFilm.finale))
+                SafeArea(
+                  minimum: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (widget.film == GameFilm.story)
+                        ValueListenableBuilder(
+                          valueListenable: _video,
+                          builder: (context, value, _) =>
+                              StorySubtitle(value.position),
+                        ),
+                      const SizedBox(height: 12),
+                      AnimatedOpacity(
+                        opacity: _hint ? 1 : 0,
+                        duration: const Duration(milliseconds: 250),
+                        child: _SkipHint(skip),
+                      ),
+                    ],
                   ),
                 ),
-              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class StorySubtitle extends StatelessWidget {
+  const StorySubtitle(this.position, {super.key});
+  final Duration position;
+
+  @override
+  Widget build(BuildContext context) {
+    final key = switch (position.inMilliseconds) {
+      < 200 || >= 12000 => null,
+      < 3250 => 'filmSleep',
+      < 6400 => 'filmGloom',
+      < 9550 => 'filmAwake',
+      _ => 'filmFlower',
+    };
+    if (key == null) return const SizedBox.shrink();
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 500),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xc4141638),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(
+        context.l10n.storyLine(key),
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          fontSize: 18,
+          height: 1.3,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
         ),
       ),
     );
